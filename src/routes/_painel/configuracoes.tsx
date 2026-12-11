@@ -24,7 +24,7 @@ import type { Unidade } from "@/lib/calc";
 import { competenciasQ, mapaQ, vinculosQ, type Competencia } from "@/lib/data";
 import { fmtCompetencia } from "@/lib/format";
 
-export const Route = createFileRoute("/_authenticated/configuracoes")({
+export const Route = createFileRoute("/_painel/configuracoes")({
   component: Configuracoes,
   head: () => ({
     meta: [

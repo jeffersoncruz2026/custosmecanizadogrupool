@@ -12,7 +12,7 @@ import { evolucaoMensal } from "@/lib/evolucao";
 import { fmtBRL, fmtBRLCompacto, fmtData, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
 
-export const Route = createFileRoute("/_authenticated/maquinas/$codigo")({
+export const Route = createFileRoute("/_painel/maquinas/$codigo")({
   component: Detalhe,
   head: ({ params }) => ({
     meta: [

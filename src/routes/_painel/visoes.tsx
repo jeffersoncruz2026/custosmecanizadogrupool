@@ -44,7 +44,7 @@ import { fmtBRL, fmtNum } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/_authenticated/visoes")({
+export const Route = createFileRoute("/_painel/visoes")({
   component: Visoes,
   head: () => ({
     meta: [

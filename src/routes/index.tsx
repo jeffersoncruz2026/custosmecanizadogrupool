@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
-// O app não tem página pública: a entrada leva ao Dashboard, que pede o login quando preciso.
+// A entrada do app leva direto ao Dashboard.
 export const Route = createFileRoute("/")({
   beforeLoad: () => {
     throw redirect({ to: "/dashboard" });

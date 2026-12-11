@@ -26,7 +26,7 @@ import { MESES, fmtBRL, fmtNum } from "@/lib/format";
 import { parseCustos, parseKm, type PreviaCustos, type PreviaKm } from "@/lib/parse";
 import { lerPlanilha } from "@/lib/planilha";
 
-export const Route = createFileRoute("/_authenticated/importar")({
+export const Route = createFileRoute("/_painel/importar")({
   component: Importar,
   head: () => ({
     meta: [

@@ -1,5 +1,5 @@
 // Filtros globais das páginas de análise, guardados no endereço da página.
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 
 export const filtrosSchema = z.object({
@@ -12,22 +12,24 @@ export const filtrosSchema = z.object({
 
 export type Filtros = z.infer<typeof filtrosSchema>;
 
-const rota = getRouteApi("/_authenticated");
+const rota = getRouteApi("/_painel");
 
 export function useFiltros() {
   const filtros = rota.useSearch();
-  const navigate = rota.useNavigate();
+  // Sem "from": o "." precisa valer para a página aberta, não para o layout.
+  const navigate = useNavigate();
   const alterar = (mudanca: { [K in keyof Filtros]?: string | null }) => {
     void navigate({
       to: ".",
       replace: true,
-      search: (anterior) => {
-        const novo: Record<string, string> = {};
-        for (const [k, v] of Object.entries({ ...anterior, ...mudanca })) {
+      search: ((anterior: Record<string, unknown>) => {
+        const novo: Record<string, unknown> = { ...anterior };
+        for (const [k, v] of Object.entries(mudanca)) {
           if (typeof v === "string" && v !== "") novo[k] = v;
+          else delete novo[k];
         }
         return novo;
-      },
+      }) as never,
     });
   };
   return { filtros, alterar };

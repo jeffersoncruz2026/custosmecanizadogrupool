@@ -1,10 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { Link, Outlet, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import {
   GitCompareArrows,
   LayoutDashboard,
   LayoutList,
-  LogOut,
   Settings,
   Tractor,
   Upload,
@@ -13,18 +11,12 @@ import {
 import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { supabase } from "@/integrations/supabase/client";
 import { filtrosSchema } from "@/lib/filtros";
 
-export const Route = createFileRoute("/_authenticated")({
-  // A sessão fica no navegador, então a checagem de login só pode rodar nele.
+export const Route = createFileRoute("/_painel")({
+  // Gráficos, planilhas e arrastar e soltar só funcionam no navegador.
   ssr: false,
   validateSearch: filtrosSchema,
-  beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
-    return { email: data.user.email ?? "" };
-  },
   component: Layout,
 });
 
@@ -38,17 +30,7 @@ const MENU = [
 ] as const;
 
 function Layout() {
-  const { email } = Route.useRouteContext();
   const filtros = Route.useSearch();
-  const queryClient = useQueryClient();
-  const navigate = useNavigate();
-
-  async function sair() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    await navigate({ to: "/auth", replace: true });
-  }
 
   // Só os filtros globais acompanham a troca de página.
   const manter = {
@@ -87,28 +69,9 @@ function Layout() {
             </Link>
           ))}
         </nav>
-        <div className="hidden border-t border-sidebar-border p-3 lg:block">
-          <p className="truncate px-3 text-xs text-sidebar-foreground/60" title={email}>
-            {email}
-          </p>
-          <button
-            type="button"
-            onClick={() => void sair()}
-            className="mt-1 flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-          >
-            <LogOut className="size-4" />
-            Sair
-          </button>
-        </div>
       </aside>
 
       <div className="min-w-0">
-        <div className="flex justify-end border-b border-border px-4 py-2 lg:hidden">
-          <button type="button" onClick={() => void sair()} className="flex items-center gap-2 text-sm text-muted-foreground">
-            <LogOut className="size-4" />
-            Sair
-          </button>
-        </div>
         <main className="mx-auto max-w-[110rem] p-4 sm:p-6 lg:p-8">
           <Suspense fallback={<Carregando />}>
             <Outlet />

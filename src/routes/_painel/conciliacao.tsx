@@ -17,7 +17,7 @@ import type { MaquinaLinha } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
 
-export const Route = createFileRoute("/_authenticated/conciliacao")({
+export const Route = createFileRoute("/_painel/conciliacao")({
   component: Conciliacao,
   head: () => ({
     meta: [

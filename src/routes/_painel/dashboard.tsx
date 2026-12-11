@@ -21,7 +21,7 @@ import { evolucaoMensal } from "@/lib/evolucao";
 import { fmtBRL, fmtBRLCompacto, fmtNum, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
 
-export const Route = createFileRoute("/_authenticated/dashboard")({
+export const Route = createFileRoute("/_painel/dashboard")({
   component: Dashboard,
   head: () => ({
     meta: [
@@ -85,7 +85,7 @@ function Dashboard() {
       <Cabecalho titulo="Dashboard" descricao={`Competência ${a.rotuloCompetencia} · visão ${a.visao?.nome ?? "—"}`} />
       <BarraFiltros analise={a} />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <Indicador destaque rotulo="Custo total das máquinas" valor={fmtBRL(total.total)} detalhe={`${fmtNum(a.linhas.length)} máquinas com custo ou movimento`} />
         <Indicador rotulo="Custo dos centros de rateio" valor={fmtBRL(a.resultado.rateio.total)} detalhe="Sem código, não distribuído" />
         <Indicador rotulo="Máquinas com movimento" valor={fmtNum(comMovimento)} detalhe={`${fmtNum(unidades.HORA.n)} em horas · ${fmtNum(unidades.KM.n)} em km`} />

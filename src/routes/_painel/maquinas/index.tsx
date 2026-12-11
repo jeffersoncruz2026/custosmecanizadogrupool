@@ -13,7 +13,7 @@ import { baixarExcel } from "@/lib/planilha";
 import { useAnalise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/_authenticated/maquinas/")({
+export const Route = createFileRoute("/_painel/maquinas/")({
   validateSearch: z.object({
     q: z.string().optional(),
     ord: z.string().optional(),
@@ -239,7 +239,7 @@ function Maquinas() {
                   onClick={() => void navigate({ to: "/maquinas/$codigo", params: { codigo: l.codigo }, search: (s) => s })}
                 >
                   <TableCell className="font-medium tabular-nums">{l.codigoOriginal}</TableCell>
-                  <TableCell className="max-w-64 truncate" title={l.maquina}>{l.maquina}</TableCell>
+                  <TableCell className="max-w-48 truncate" title={l.maquina}>{l.maquina}</TableCell>
                   <TableCell className="whitespace-nowrap">{l.tipo}</TableCell>
                   <TableCell>{l.unidade ?? "—"}</TableCell>
                   <TableCell className="num">{fmtQtd(l.quantidade)}</TableCell>

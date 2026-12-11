@@ -157,7 +157,7 @@ export function Indicador({
       <p className={cn("text-xs font-medium tracking-wide uppercase", destaque ? "text-primary-foreground/75" : "text-muted-foreground")}>
         {rotulo}
       </p>
-      <p className="mt-2 font-display text-2xl font-semibold tabular-nums">{valor}</p>
+      <p className="mt-2 font-display text-xl font-semibold whitespace-nowrap tabular-nums 2xl:text-2xl">{valor}</p>
       {detalhe && (
         <p className={cn("mt-1 text-xs", destaque ? "text-primary-foreground/75" : "text-muted-foreground")}>{detalhe}</p>
       )}
