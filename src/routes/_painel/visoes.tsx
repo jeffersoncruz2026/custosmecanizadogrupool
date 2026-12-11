@@ -20,7 +20,7 @@ import { AlertTriangle, Check, ChevronDown, Copy, FolderPlus, GripVertical, Plus
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { BarraFiltros, Cabecalho, SemDados } from "@/components/analise";
+import { Cabecalho, SemDados, corSerie } from "@/components/analise";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -36,12 +36,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { MANUTENCAO } from "@/lib/calc";
 import { descricoesQ, visoesQ, type Visao } from "@/lib/data";
 import { useFiltros } from "@/lib/filtros";
-import { fmtBRL, fmtNum } from "@/lib/format";
-import { useAnalise } from "@/lib/use-analise";
+import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
+import { useAnalise, type Analise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_painel/visoes")({
@@ -105,13 +106,9 @@ function Visoes() {
   const visao = nova ? null : a.visao;
   return (
     <>
-      <Cabecalho
-        titulo="Visões"
-        descricao="Arraste as despesas que quer ver como colunas. O que ficar à esquerda entra em Custo de Manutenção."
-      />
-      <BarraFiltros analise={a} campos={["col"]} />
       <Editor
         key={visao?.id ?? "nova"}
+        analise={a}
         visao={visao}
         descricoes={descricoes}
         valores={valores}
@@ -129,6 +126,7 @@ function Visoes() {
 }
 
 function Editor({
+  analise,
   visao,
   descricoes,
   valores,
@@ -138,6 +136,7 @@ function Editor({
   aoCancelarNova,
   aoSalvar,
 }: {
+  analise: Analise;
   visao: Visao | null;
   descricoes: string[];
   valores: Map<string, number>;
@@ -270,6 +269,25 @@ function Editor({
       }}
       onDragEnd={aoSoltar}
     >
+      <PainelResumo
+        analise={analise}
+        visao={visao}
+        colunas={colunas}
+        somas={colunas.map(somaColuna)}
+        manutencao={manutencao}
+        somaColunas={somaColunas}
+        total={total}
+        custoTotal={custoTotal}
+        confere={confere}
+        despesasClassificadas={usadas.size}
+      />
+
+      <div className="mb-3 mt-6">
+        <h2 className="text-lg font-semibold">Configuração da visão</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Arraste as despesas que quer ver como colunas. O que ficar à esquerda entra em Custo de Manutenção.
+        </p>
+      </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button disabled={ocupado} onClick={() => setDialogo({ comoNova: visao == null, nome: visao?.nome ?? "" })}>
           <Save className="size-4" />
@@ -483,6 +501,179 @@ function Editor({
         </AlertDialogContent>
       </AlertDialog>
     </DndContext>
+  );
+}
+
+const TODAS_COLIGADAS = "__todas_coligadas__";
+
+function PainelResumo({
+  analise,
+  visao,
+  colunas,
+  somas,
+  manutencao,
+  somaColunas,
+  total,
+  custoTotal,
+  confere,
+  despesasClassificadas,
+}: {
+  analise: Analise;
+  visao: Visao | null;
+  colunas: Coluna[];
+  somas: number[];
+  manutencao: number;
+  somaColunas: number;
+  total: number;
+  custoTotal: number;
+  confere: boolean;
+  despesasClassificadas: number;
+}) {
+  const { alterar } = useFiltros();
+  const percentual = (valor: number) => (total === 0 ? "—" : `${fmtNum((valor / total) * 100, 1)}%`);
+  const cartoes = [
+    {
+      nome: "Custo total do período",
+      valor: total,
+      cor: "var(--sidebar)",
+      texto: "var(--sidebar)",
+      textoCabecalho: "var(--sidebar-foreground)",
+      detalhe: `${fmtNum(despesasClassificadas)} despesas classificadas`,
+    },
+    ...colunas.map((coluna, i) => ({
+      nome: coluna.nome,
+      valor: somas[i] ?? 0,
+      cor: corSerie(i),
+      texto: corSerie(i),
+      textoCabecalho: [1, 4, 6].includes(i % 8) ? "var(--foreground)" : "var(--primary-foreground)",
+      detalhe: `${percentual(somas[i] ?? 0)} do total`,
+    })),
+    {
+      nome: MANUTENCAO,
+      valor: manutencao,
+      cor: "var(--chart-manutencao)",
+      texto: "var(--muted-foreground)",
+      textoCabecalho: "var(--foreground)",
+      detalhe: `${percentual(manutencao)} do total`,
+    },
+  ];
+
+  return (
+    <section aria-label="Resumo da visão" className="overflow-hidden border border-border bg-card shadow-card">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-3 pt-3 sm:px-4">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">Visão: {visao?.nome ?? "Nova visão"}</p>
+          <h1 className="mt-1 text-lg font-bold text-sidebar uppercase sm:text-2xl">Painel de custo – Frota, Máquinas e Implementos</h1>
+        </div>
+        <span className="hidden pb-0.5 text-xs text-muted-foreground sm:block">Edição em tempo real</span>
+      </div>
+
+      <div className="mt-3 grid gap-px border-y border-border bg-border lg:grid-cols-[minmax(0,1fr)_15rem]">
+        <div className="grid gap-px bg-border sm:grid-cols-3">
+          <FiltroPainel
+            rotulo="Competência"
+            valor={analise.competencia?.id ?? ""}
+            opcoes={analise.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
+            aoMudar={(v) => alterar({ comp: v })}
+          />
+          <FiltroPainel
+            rotulo="Visão"
+            valor={visao?.id ?? ""}
+            placeholder="Nova visão"
+            opcoes={analise.visoes.map((v) => ({ valor: v.id, rotulo: v.padrao ? `${v.nome} (padrão)` : v.nome }))}
+            aoMudar={(v) => alterar({ visao: v })}
+          />
+          <FiltroPainel
+            rotulo="Coligada"
+            valor={analise.filtroColigada ?? TODAS_COLIGADAS}
+            opcoes={analise.coligadas.map((c) => ({ valor: c, rotulo: c }))}
+            aoMudar={(v) => alterar({ col: v === TODAS_COLIGADAS ? null : v })}
+            incluirTodas
+          />
+        </div>
+        <div className="bg-card px-3 py-2 text-xs">
+          <p className="font-semibold">Último mês na base: <span className="font-normal">{analise.competencias[0] ? fmtCompetencia(analise.competencias[0]) : "—"}</span></p>
+          <p className="mt-1 text-muted-foreground">Em exibição: {analise.rotuloCompetencia} · {analise.filtroColigada ?? "Todas as coligadas"}</p>
+        </div>
+      </div>
+
+      <div className="overflow-x-auto">
+        <div
+          className="grid min-w-[54rem] gap-px bg-border"
+          style={{ gridTemplateColumns: `repeat(${cartoes.length}, minmax(0, 1fr))` }}
+        >
+          {cartoes.map((cartao, i) => (
+            <article key={`${cartao.nome}-${i}`} className="min-w-0 bg-card">
+              <h2
+                className="flex min-h-10 items-center justify-center px-2 py-1.5 text-center text-[10px] font-bold tracking-wide uppercase"
+                style={{ backgroundColor: cartao.cor, color: cartao.textoCabecalho }}
+              >
+                {cartao.nome}
+              </h2>
+              <p className="px-2 py-3 text-center font-display text-xl font-bold whitespace-nowrap tabular-nums" style={{ color: cartao.texto }}>
+                {fmtBRL(cartao.valor)}
+              </p>
+              <p className="border-t border-border px-2 py-1.5 text-center text-[11px] text-muted-foreground">{cartao.detalhe}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-px border-t border-border bg-border lg:grid-cols-4">
+        <ResumoSecundario rotulo="Colunas na visão" valor={fmtNum(colunas.length)} detalhe="Ordem e grupos personalizáveis" />
+        <ResumoSecundario rotulo="Despesas agrupadas" valor={fmtNum(despesasClassificadas)} detalhe="Vinculadas às colunas coloridas" />
+        <ResumoSecundario rotulo="Custo classificado" valor={percentual(somaColunas)} detalhe={fmtBRL(somaColunas)} />
+        <ResumoSecundario
+          rotulo="Conferência do período"
+          valor={confere ? "OK" : "Diferença"}
+          detalhe={confere ? `Confere com ${fmtBRL(custoTotal)}` : fmtBRL(total - custoTotal)}
+          destaque={confere ? "sucesso" : "erro"}
+        />
+      </div>
+    </section>
+  );
+}
+
+function FiltroPainel({
+  rotulo,
+  valor,
+  opcoes,
+  aoMudar,
+  placeholder,
+  incluirTodas = false,
+}: {
+  rotulo: string;
+  valor: string;
+  opcoes: { valor: string; rotulo: string }[];
+  aoMudar: (valor: string) => void;
+  placeholder?: string;
+  incluirTodas?: boolean;
+}) {
+  return (
+    <label className="grid min-w-0 content-start gap-1 bg-manutencao px-3 py-2 text-manutencao-foreground">
+      <span className="text-[10px] font-semibold tracking-wide uppercase">{rotulo}</span>
+      <Select value={valor} onValueChange={aoMudar}>
+        <SelectTrigger aria-label={`${rotulo} do painel`} className="h-8 rounded-none border-0 bg-transparent px-0 text-sm font-semibold shadow-none focus:ring-0">
+          <SelectValue placeholder={placeholder ?? "—"} />
+        </SelectTrigger>
+        <SelectContent>
+          {incluirTodas && <SelectItem value={TODAS_COLIGADAS}>Todas</SelectItem>}
+          {opcoes.map((opcao) => (
+            <SelectItem key={opcao.valor} value={opcao.valor}>{opcao.rotulo}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </label>
+  );
+}
+
+function ResumoSecundario({ rotulo, valor, detalhe, destaque }: { rotulo: string; valor: string; detalhe: string; destaque?: "sucesso" | "erro" }) {
+  return (
+    <article className="bg-card">
+      <h2 className="bg-secondary px-3 py-1.5 text-center text-[10px] font-bold tracking-wide text-secondary-foreground uppercase">{rotulo}</h2>
+      <p className={cn("px-3 pt-2 text-center font-display text-xl font-bold tabular-nums", destaque === "sucesso" && "text-success", destaque === "erro" && "text-destructive")}>{valor}</p>
+      <p className="px-3 pt-1 pb-2 text-center text-[11px] text-muted-foreground">{detalhe}</p>
+    </article>
   );
 }
 
