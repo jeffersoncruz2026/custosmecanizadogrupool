@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { acimaDaMedia, calcular, mediasPorTipo, porUnidade, totalizar, type Agregado, type Movimento } from "@/lib/calc";
+import { acimaDaMedia, calcular, mediasPorTipo, porUnidade, resumoPainel, totalizar, type Agregado, type Movimento } from "@/lib/calc";
 import { dataExcel, deveExcluir, extrairCodigo, parseCustos, parseKm } from "@/lib/parse";
 
 const ag = (codigo: string | null, descricao: string, valor: number, extra: Partial<Agregado> = {}): Agregado => ({
@@ -194,5 +194,47 @@ describe("planilha de custos", () => {
     expect(p.excluidas).toBe(1);
     expect(p.maquinas).toBe(1);
     expect(p.linhas[2]?.codigo).toBeNull();
+  });
+});
+
+describe("painel de custo", () => {
+  const r = calcular({
+    agregados: [
+      ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 300, { litros: 50 }),
+      ag("1", "SEGUROS", 100),
+      ag("2", "PNEUS E CAMARAS", 400),
+      ag("3", "COMBUSTIVEIS E LUBRIFICANTES", 200, { litros: 40 }),
+      ag(null, "SALARIOS", 1000),
+    ],
+    movimentos: [mov("1", "Ônibus", "KM", 500), mov("2", "Caminhão", "KM", 100), mov("3", "Trator", "HORA", 10)],
+    vinculos: [],
+    colunas: padrao,
+  });
+
+  it("sem categoria, o total é máquinas + rateio e fecha com as colunas", () => {
+    const p = resumoPainel(r.maquinas, r.rateio, padrao.length, null);
+    expect(p.total).toBe(2000);
+    expect(p.colunas).toEqual([500, 400]);
+    expect(p.colunas.reduce((s, v) => s + v, 0) + p.manutencao).toBe(p.total);
+    expect(p.rateioNoTotal).toBe(true);
+  });
+
+  it("com categoria, soma só as máquinas daquele Tipo, sem rateio", () => {
+    const p = resumoPainel(r.maquinas, r.rateio, padrao.length, "Ônibus");
+    expect(p.maquinas).toBe(1);
+    expect(p.total).toBe(400);
+    expect(p.colunas).toEqual([300, 0]);
+    expect(p.manutencao).toBe(100);
+    expect(p.rateioNoTotal).toBe(false);
+    expect(p.km.porUnidade).toBeCloseTo(0.8);
+    expect(p.km.consumo).toBeCloseTo(10);
+    expect(p.hora.porUnidade).toBeNull();
+  });
+
+  it("não mistura km com horas", () => {
+    const p = resumoPainel(r.maquinas, r.rateio, padrao.length, null);
+    expect(p.km.porUnidade).toBeCloseTo(800 / 600);
+    expect(p.hora.porUnidade).toBeCloseTo(20);
+    expect(p.hora.consumo).toBeCloseTo(4);
   });
 });

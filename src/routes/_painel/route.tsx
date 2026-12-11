@@ -7,6 +7,7 @@ import {
   Tractor,
   Upload,
   Columns3,
+  PanelsTopLeft,
 } from "lucide-react";
 import { Suspense } from "react";
 
@@ -23,7 +24,8 @@ export const Route = createFileRoute("/_painel")({
 const MENU = [
   { to: "/dashboard", rotulo: "Dashboard", icone: LayoutDashboard },
   { to: "/maquinas", rotulo: "Máquinas", icone: LayoutList },
-  { to: "/visoes", rotulo: "Visões", icone: Columns3 },
+  { to: "/painel", rotulo: "Painel de Custo", icone: PanelsTopLeft },
+  { to: "/visoes", rotulo: "Configuração da visão", icone: Columns3 },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },
   { to: "/configuracoes", rotulo: "Configurações", icone: Settings },

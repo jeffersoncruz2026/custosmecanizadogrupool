@@ -15,6 +15,7 @@ import { Route as PainelConciliacaoRouteImport } from './routes/_painel/concilia
 import { Route as PainelConfiguracoesRouteImport } from './routes/_painel/configuracoes'
 import { Route as PainelDashboardRouteImport } from './routes/_painel/dashboard'
 import { Route as PainelImportarRouteImport } from './routes/_painel/importar'
+import { Route as PainelPainelRouteImport } from './routes/_painel/painel'
 import { Route as PainelVisoesRouteImport } from './routes/_painel/visoes'
 import { Route as PainelMaquinasIndexRouteImport } from './routes/_painel/maquinas/index'
 import { Route as PainelMaquinasCodigoRouteImport } from './routes/_painel/maquinas/$codigo'
@@ -48,6 +49,11 @@ const PainelImportarRoute = PainelImportarRouteImport.update({
   path: '/importar',
   getParentRoute: () => PainelRouteRoute,
 } as any)
+const PainelPainelRoute = PainelPainelRouteImport.update({
+  id: '/painel',
+  path: '/painel',
+  getParentRoute: () => PainelRouteRoute,
+} as any)
 const PainelVisoesRoute = PainelVisoesRouteImport.update({
   id: '/visoes',
   path: '/visoes',
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
   '/importar': typeof PainelImportarRoute
+  '/painel': typeof PainelPainelRoute
   '/visoes': typeof PainelVisoesRoute
   '/maquinas/$codigo': typeof PainelMaquinasCodigoRoute
   '/maquinas/': typeof PainelMaquinasIndexRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
   '/importar': typeof PainelImportarRoute
+  '/painel': typeof PainelPainelRoute
   '/visoes': typeof PainelVisoesRoute
   '/maquinas/$codigo': typeof PainelMaquinasCodigoRoute
   '/maquinas': typeof PainelMaquinasIndexRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/_painel/configuracoes': typeof PainelConfiguracoesRoute
   '/_painel/dashboard': typeof PainelDashboardRoute
   '/_painel/importar': typeof PainelImportarRoute
+  '/_painel/painel': typeof PainelPainelRoute
   '/_painel/visoes': typeof PainelVisoesRoute
   '/_painel/maquinas/$codigo': typeof PainelMaquinasCodigoRoute
   '/_painel/maquinas/': typeof PainelMaquinasIndexRoute
@@ -104,6 +113,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/importar'
+    | '/painel'
     | '/visoes'
     | '/maquinas/$codigo'
     | '/maquinas/'
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/importar'
+    | '/painel'
     | '/visoes'
     | '/maquinas/$codigo'
     | '/maquinas'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/_painel/configuracoes'
     | '/_painel/dashboard'
     | '/_painel/importar'
+    | '/_painel/painel'
     | '/_painel/visoes'
     | '/_painel/maquinas/$codigo'
     | '/_painel/maquinas/'
@@ -179,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelImportarRouteImport
       parentRoute: typeof PainelRouteRoute
     }
+    '/_painel/painel': {
+      id: '/_painel/painel'
+      path: '/painel'
+      fullPath: '/painel'
+      preLoaderRoute: typeof PainelPainelRouteImport
+      parentRoute: typeof PainelRouteRoute
+    }
     '/_painel/visoes': {
       id: '/_painel/visoes'
       path: '/visoes'
@@ -208,6 +227,7 @@ interface PainelRouteRouteChildren {
   PainelConfiguracoesRoute: typeof PainelConfiguracoesRoute
   PainelDashboardRoute: typeof PainelDashboardRoute
   PainelImportarRoute: typeof PainelImportarRoute
+  PainelPainelRoute: typeof PainelPainelRoute
   PainelVisoesRoute: typeof PainelVisoesRoute
   PainelMaquinasCodigoRoute: typeof PainelMaquinasCodigoRoute
   PainelMaquinasIndexRoute: typeof PainelMaquinasIndexRoute
@@ -218,6 +238,7 @@ const PainelRouteRouteChildren: PainelRouteRouteChildren = {
   PainelConfiguracoesRoute: PainelConfiguracoesRoute,
   PainelDashboardRoute: PainelDashboardRoute,
   PainelImportarRoute: PainelImportarRoute,
+  PainelPainelRoute: PainelPainelRoute,
   PainelVisoesRoute: PainelVisoesRoute,
   PainelMaquinasCodigoRoute: PainelMaquinasCodigoRoute,
   PainelMaquinasIndexRoute: PainelMaquinasIndexRoute,

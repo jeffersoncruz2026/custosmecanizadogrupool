@@ -226,3 +226,60 @@ export function acimaDaMedia(l: MaquinaLinha, medias: Map<string, number>): bool
   const media = medias.get(`${l.unidade ?? ""}|${l.tipo}`);
   return l.porUnidade != null && media != null && media > 0 && l.porUnidade > LIMITE_DESTAQUE * media;
 }
+
+export type ResumoPainel = {
+  colunas: number[];
+  manutencao: number;
+  total: number;
+  litros: number;
+  maquinas: number;
+  /** Custo sem código de máquina; só entra no total quando não há filtro de categoria. */
+  rateio: number;
+  rateioNoTotal: boolean;
+  /** Veículos (km) e máquinas (horas), sempre separados. */
+  km: { porUnidade: number | null; consumo: number | null };
+  hora: { porUnidade: number | null; consumo: number | null };
+  /** Máquinas com custo e sem km ou horas. */
+  semUso: number;
+  /** Máquinas acima de 1,5x a média do seu Tipo. */
+  acima: number;
+};
+
+/**
+ * Números do Painel de Custo. Sem categoria, o total é o custo do período (máquinas + rateio);
+ * com categoria, é só o custo das máquinas daquele Tipo.
+ */
+export function resumoPainel(
+  todas: MaquinaLinha[],
+  rateio: Resultado["rateio"],
+  nColunas: number,
+  categoria: string | null,
+): ResumoPainel {
+  const linhas = categoria ? todas.filter((l) => l.tipo === categoria) : todas;
+  const t = totalizar(linhas, nColunas);
+  const colunas = categoria ? t.colunas : t.colunas.map((v, i) => v + (rateio.colunas[i] ?? 0));
+  const medias = mediasPorTipo(todas);
+  const lado = (unidade: Unidade) => {
+    const grupo = linhas.filter((l) => l.unidade === unidade);
+    const g = totalizar(grupo, 0);
+    // O consumo só considera quem abasteceu e tem km ou horas no mês.
+    const comLitros = grupo.filter((l) => l.litros > 0 && (l.quantidade ?? 0) > 0);
+    const q = comLitros.reduce((s, l) => s + (l.quantidade ?? 0), 0);
+    const litros = comLitros.reduce((s, l) => s + l.litros, 0);
+    const consumo = litros > 0 && q > 0 ? (unidade === "KM" ? q / litros : litros / q) : null;
+    return { porUnidade: g.porUnidade, consumo };
+  };
+  return {
+    colunas,
+    manutencao: t.manutencao + (categoria ? 0 : rateio.manutencao),
+    total: t.total + (categoria ? 0 : rateio.total),
+    litros: t.litros,
+    maquinas: linhas.length,
+    rateio: rateio.total,
+    rateioNoTotal: !categoria,
+    km: lado("KM"),
+    hora: lado("HORA"),
+    semUso: linhas.filter((l) => l.temCusto && l.porUnidade == null).length,
+    acima: linhas.filter((l) => acimaDaMedia(l, medias)).length,
+  };
+}
