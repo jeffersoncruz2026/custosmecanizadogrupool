@@ -1,0 +1,228 @@
+// Regras de cálculo do custo por máquina. Funções puras, sem acesso a dados.
+
+export type Unidade = "HORA" | "KM";
+
+export const MANUTENCAO = "Custo de Manutenção";
+export const SEM_MOVIMENTO = "Sem km/horas";
+
+/** Custos já somados por máquina, coligada e despesa. */
+export type Agregado = {
+  codigo: string | null;
+  coligada: string | null;
+  descricao_contabil: string;
+  excluir_calculo: boolean;
+  valor: number;
+  litros: number;
+};
+
+export type Movimento = {
+  codigo: string;
+  codigo_original: string;
+  maquina: string | null;
+  tipo: string | null;
+  unidade: Unidade;
+  quantidade: number;
+};
+
+export type Vinculo = { codigo_custo: string; codigo_km: string };
+
+export type ColunaVisao = { nome: string; itens: string[] };
+
+export type MaquinaLinha = {
+  codigo: string;
+  codigoOriginal: string;
+  maquina: string;
+  tipo: string;
+  unidade: Unidade | null;
+  quantidade: number | null;
+  colunas: number[];
+  manutencao: number;
+  total: number;
+  litros: number;
+  /** R$/km ou R$/h; null quando não há km ou horas. */
+  porUnidade: number | null;
+  /** km/L para veículos, L/h para máquinas. */
+  consumo: number | null;
+  temMovimento: boolean;
+  temCusto: boolean;
+};
+
+export type Resultado = {
+  maquinas: MaquinaLinha[];
+  rateio: { colunas: number[]; manutencao: number; total: number };
+  /** Soma das linhas "( - )", só para auditoria. */
+  excluido: number;
+};
+
+export function calcular(entrada: {
+  agregados: Agregado[];
+  movimentos: Movimento[];
+  vinculos: Vinculo[];
+  colunas: ColunaVisao[];
+  nomes?: Map<string, string>;
+}): Resultado {
+  const { agregados, movimentos, vinculos, colunas, nomes } = entrada;
+  const n = colunas.length;
+  const colunaDe = new Map<string, number>();
+  colunas.forEach((c, i) => c.itens.forEach((d) => colunaDe.set(d, i)));
+  const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
+
+  const mapa = new Map<string, MaquinaLinha>();
+  for (const m of movimentos) {
+    const existente = mapa.get(m.codigo);
+    if (existente) {
+      existente.quantidade = (existente.quantidade ?? 0) + m.quantidade;
+      continue;
+    }
+    mapa.set(m.codigo, {
+      codigo: m.codigo,
+      codigoOriginal: m.codigo_original,
+      maquina: m.maquina ?? "",
+      tipo: m.tipo ?? "(sem tipo)",
+      unidade: m.unidade,
+      quantidade: m.quantidade,
+      colunas: new Array<number>(n).fill(0),
+      manutencao: 0,
+      total: 0,
+      litros: 0,
+      porUnidade: null,
+      consumo: null,
+      temMovimento: true,
+      temCusto: false,
+    });
+  }
+
+  const rateio = { colunas: new Array<number>(n).fill(0), manutencao: 0, total: 0 };
+  let excluido = 0;
+
+  for (const a of agregados) {
+    if (a.excluir_calculo) {
+      excluido += a.valor;
+      continue;
+    }
+    const i = colunaDe.get(a.descricao_contabil);
+    if (a.codigo == null) {
+      if (i == null) rateio.manutencao += a.valor;
+      else rateio.colunas[i] = (rateio.colunas[i] ?? 0) + a.valor;
+      rateio.total += a.valor;
+      continue;
+    }
+    const codigo = vinculo.get(a.codigo) ?? a.codigo;
+    let linha = mapa.get(codigo);
+    if (!linha) {
+      linha = {
+        codigo,
+        codigoOriginal: codigo,
+        maquina: nomes?.get(a.codigo) ?? `M${codigo}`,
+        tipo: SEM_MOVIMENTO,
+        unidade: null,
+        quantidade: null,
+        colunas: new Array<number>(n).fill(0),
+        manutencao: 0,
+        total: 0,
+        litros: 0,
+        porUnidade: null,
+        consumo: null,
+        temMovimento: false,
+        temCusto: false,
+      };
+      mapa.set(codigo, linha);
+    }
+    if (i == null) linha.manutencao += a.valor;
+    else linha.colunas[i] = (linha.colunas[i] ?? 0) + a.valor;
+    linha.total += a.valor;
+    linha.litros += a.litros;
+    linha.temCusto = true;
+  }
+
+  for (const l of mapa.values()) {
+    const q = l.quantidade;
+    if (q != null && q > 0) {
+      l.porUnidade = l.total / q;
+      if (l.litros > 0) l.consumo = l.unidade === "KM" ? q / l.litros : l.litros / q;
+    }
+  }
+
+  return { maquinas: [...mapa.values()], rateio, excluido };
+}
+
+export type Totais = {
+  n: number;
+  quantidade: number;
+  colunas: number[];
+  manutencao: number;
+  total: number;
+  litros: number;
+  porUnidade: number | null;
+};
+
+/** Soma um conjunto de máquinas. Só faz sentido para máquinas da mesma unidade. */
+export function totalizar(linhas: MaquinaLinha[], nColunas: number): Totais {
+  const t: Totais = {
+    n: linhas.length,
+    quantidade: 0,
+    colunas: new Array<number>(nColunas).fill(0),
+    manutencao: 0,
+    total: 0,
+    litros: 0,
+    porUnidade: null,
+  };
+  for (const l of linhas) {
+    t.quantidade += l.quantidade ?? 0;
+    l.colunas.forEach((v, i) => (t.colunas[i] = (t.colunas[i] ?? 0) + v));
+    t.manutencao += l.manutencao;
+    t.total += l.total;
+    t.litros += l.litros;
+  }
+  t.porUnidade = t.quantidade > 0 ? t.total / t.quantidade : null;
+  return t;
+}
+
+export type GrupoTipo = Totais & { tipo: string; unidade: Unidade | null };
+
+/** Subtotais por Tipo, cada um na sua unidade: horas e km nunca são somados juntos. */
+export function porTipo(linhas: MaquinaLinha[], nColunas: number): GrupoTipo[] {
+  const grupos = new Map<string, MaquinaLinha[]>();
+  for (const l of linhas) {
+    const chave = `${l.unidade ?? ""}|${l.tipo}`;
+    const g = grupos.get(chave);
+    if (g) g.push(l);
+    else grupos.set(chave, [l]);
+  }
+  return [...grupos.values()]
+    .map((g) => ({ ...totalizar(g, nColunas), tipo: g[0]!.tipo, unidade: g[0]!.unidade }))
+    .sort((a, b) => b.total - a.total);
+}
+
+export function porUnidade(linhas: MaquinaLinha[], nColunas: number) {
+  return {
+    HORA: totalizar(
+      linhas.filter((l) => l.unidade === "HORA"),
+      nColunas,
+    ),
+    KM: totalizar(
+      linhas.filter((l) => l.unidade === "KM"),
+      nColunas,
+    ),
+    semMovimento: totalizar(
+      linhas.filter((l) => l.unidade == null),
+      nColunas,
+    ),
+  };
+}
+
+export const LIMITE_DESTAQUE = 1.5;
+
+/** Média de R$/unidade de cada Tipo, usada para destacar máquinas muito acima dela. */
+export function mediasPorTipo(linhas: MaquinaLinha[]): Map<string, number> {
+  const medias = new Map<string, number>();
+  for (const g of porTipo(linhas, 0)) {
+    if (g.porUnidade != null) medias.set(`${g.unidade ?? ""}|${g.tipo}`, g.porUnidade);
+  }
+  return medias;
+}
+
+export function acimaDaMedia(l: MaquinaLinha, medias: Map<string, number>): boolean {
+  const media = medias.get(`${l.unidade ?? ""}|${l.tipo}`);
+  return l.porUnidade != null && media != null && media > 0 && l.porUnidade > LIMITE_DESTAQUE * media;
+}

@@ -1,0 +1,255 @@
+// Leitura das duas planilhas mensais. Funções puras: recebem as linhas já extraídas do Excel.
+import type { Unidade } from "./calc";
+
+type Celula = unknown;
+
+const txt = (v: Celula): string | null => {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+};
+
+const num = (v: Celula): number => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (v == null) return 0;
+  const s = String(v).trim();
+  if (s === "") return 0;
+  // "1.234,56" -> 1234.56
+  const n = Number(s.includes(",") ? s.replace(/\./g, "").replace(",", ".") : s);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Código da máquina dentro de NOMECUSTO: "M7105 - POLO TRACK" -> "7105". */
+export function extrairCodigo(nomecusto: string | null | undefined): string | null {
+  const m = /\bM\s*(\d+)\b/i.exec(nomecusto ?? "");
+  if (!m || m[1] == null) return null;
+  return normalizarCodigo(m[1]);
+}
+
+export function normalizarCodigo(codigo: string): string {
+  return codigo.trim().replace(/^0+/, "") || "0";
+}
+
+/** Linhas que zeram o centro de custo contábil: ficam gravadas, mas fora de todo cálculo. */
+export function deveExcluir(descricao: string | null | undefined): boolean {
+  return (descricao ?? "").trim().startsWith("( - )");
+}
+
+/** Data do Excel (número de série, Date ou texto dd/mm/aaaa) para aaaa-mm-dd. */
+export function dataExcel(v: Celula): string | null {
+  if (v == null || v === "") return null;
+  if (typeof v === "number") {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  }
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+  if (br) return `${br[3]}-${br[2]!.padStart(2, "0")}-${br[1]!.padStart(2, "0")}`;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  return iso ? `${iso[1]}-${iso[2]}-${iso[3]}` : null;
+}
+
+export type CustoLinha = {
+  codigo: string | null;
+  nomecusto: string | null;
+  coligada: string | null;
+  grupo_contabil: string | null;
+  conta_contabil: string | null;
+  descricao_contabil: string;
+  nomeproduto: string | null;
+  complemento: string | null;
+  codund: string | null;
+  quantidade: number;
+  valor_unitario: number;
+  saldo: number;
+  historico: string | null;
+  data: string | null;
+  idpartida: string | null;
+  documento: string | null;
+  codtmv: string | null;
+  excluir_calculo: boolean;
+};
+
+export type PreviaCustos = {
+  linhas: CustoLinha[];
+  ignoradas: number;
+  somaTotal: number;
+  somaCalculo: number;
+  maquinas: number;
+  semCodigo: number;
+  excluidas: number;
+  erro: string | null;
+};
+
+const COLUNAS_CUSTO = [
+  "COLIGADA",
+  "NOMECUSTO",
+  "GRUPOCONTABILN9",
+  "CONTA_CONTABIL",
+  "DESCRICAO_CONTABIL",
+  "NOMEPRODUTO",
+  "COMPLEMENTO",
+  "CODUND",
+  "QUANTIDADE",
+  "SALDOUNITARIO",
+  "SALDO",
+  "HISTFATURAMENTO",
+  "DATA",
+  "IDPARTIDA",
+  "CODTMV",
+  "DOCUMENTO",
+] as const;
+
+export function parseCustos(rows: Celula[][]): PreviaCustos {
+  const vazio: PreviaCustos = {
+    linhas: [],
+    ignoradas: 0,
+    somaTotal: 0,
+    somaCalculo: 0,
+    maquinas: 0,
+    semCodigo: 0,
+    excluidas: 0,
+    erro: null,
+  };
+  const cab = (rows[0] ?? []).map((c) => (txt(c) ?? "").toUpperCase());
+  const idx = new Map<string, number>();
+  cab.forEach((nome, i) => {
+    if (!idx.has(nome)) idx.set(nome, i);
+  });
+  const faltando = COLUNAS_CUSTO.filter((c) => !idx.has(c));
+  if (faltando.length > 0) {
+    return { ...vazio, erro: `Colunas não encontradas na planilha de custos: ${faltando.join(", ")}` };
+  }
+  const col = (r: Celula[], nome: (typeof COLUNAS_CUSTO)[number]) => r[idx.get(nome) ?? -1];
+
+  const linhas: CustoLinha[] = [];
+  let ignoradas = 0;
+  for (const r of rows.slice(1)) {
+    const nomecusto = txt(col(r, "NOMECUSTO"));
+    const descricao = txt(col(r, "DESCRICAO_CONTABIL"));
+    if (!nomecusto && !descricao) {
+      if (r.some((c) => txt(c) != null)) ignoradas++;
+      continue;
+    }
+    linhas.push({
+      codigo: extrairCodigo(nomecusto),
+      nomecusto,
+      coligada: txt(col(r, "COLIGADA")),
+      grupo_contabil: txt(col(r, "GRUPOCONTABILN9")),
+      conta_contabil: txt(col(r, "CONTA_CONTABIL")),
+      descricao_contabil: descricao ?? "",
+      nomeproduto: txt(col(r, "NOMEPRODUTO")),
+      complemento: txt(col(r, "COMPLEMENTO")),
+      codund: txt(col(r, "CODUND")),
+      quantidade: num(col(r, "QUANTIDADE")),
+      valor_unitario: num(col(r, "SALDOUNITARIO")),
+      saldo: num(col(r, "SALDO")),
+      historico: txt(col(r, "HISTFATURAMENTO")),
+      data: dataExcel(col(r, "DATA")),
+      idpartida: txt(col(r, "IDPARTIDA")),
+      documento: txt(col(r, "DOCUMENTO")),
+      codtmv: txt(col(r, "CODTMV")),
+      excluir_calculo: deveExcluir(descricao),
+    });
+  }
+  const validas = linhas.filter((l) => !l.excluir_calculo);
+  return {
+    linhas,
+    ignoradas,
+    somaTotal: linhas.reduce((s, l) => s + l.saldo, 0),
+    somaCalculo: validas.reduce((s, l) => s + l.saldo, 0),
+    maquinas: new Set(validas.filter((l) => l.codigo != null).map((l) => l.codigo)).size,
+    semCodigo: validas.filter((l) => l.codigo == null).length,
+    excluidas: linhas.length - validas.length,
+    erro: null,
+  };
+}
+
+export type KmLinha = {
+  codigo: string;
+  codigo_original: string;
+  maquina: string | null;
+  tipo: string | null;
+  unidade: Unidade;
+  quantidade: number;
+};
+
+export type PreviaKm = {
+  linhas: KmLinha[];
+  ignoradas: number;
+  somaHoras: number;
+  somaKm: number;
+  tiposSemMapa: string[];
+  erro: string | null;
+};
+
+const semAcento = (s: string) =>
+  s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+
+export function unidadeDoTipo(
+  tipo: string | null,
+  mapa: { tipo: string; unidade: Unidade }[],
+): Unidade | null {
+  if (!tipo) return null;
+  const alvo = semAcento(tipo);
+  return mapa.find((m) => semAcento(m.tipo) === alvo)?.unidade ?? null;
+}
+
+export function parseKm(rows: Celula[][], mapa: { tipo: string; unidade: Unidade }[]): PreviaKm {
+  // O cabeçalho real fica na linha 4; procura por "Código" para tolerar pequenas variações.
+  let cabecalho = rows.slice(0, 10).findIndex((r) => semAcento(txt(r[0]) ?? "") === "codigo");
+  if (cabecalho < 0) cabecalho = 3;
+  if (rows.length <= cabecalho) {
+    return {
+      linhas: [],
+      ignoradas: 0,
+      somaHoras: 0,
+      somaKm: 0,
+      tiposSemMapa: [],
+      erro: "Cabeçalho (Código | Máquina | Tipo | Horas / Km Rodados) não encontrado.",
+    };
+  }
+  const linhas: KmLinha[] = [];
+  const semMapa = new Set<string>();
+  let ignoradas = 0;
+  for (const r of rows.slice(cabecalho + 1)) {
+    const original = txt(r[0]);
+    if (!original) {
+      if (r.some((c) => txt(c) != null)) ignoradas++;
+      continue;
+    }
+    if (original.toUpperCase() === "TOTAL" || /^obs\.:/i.test(original)) {
+      ignoradas++;
+      continue;
+    }
+    const tipo = txt(r[2]);
+    let unidade = unidadeDoTipo(tipo, mapa);
+    if (!unidade) {
+      unidade = "KM";
+      semMapa.add(tipo ?? "(sem tipo)");
+    }
+    linhas.push({
+      codigo: normalizarCodigo(original),
+      codigo_original: original,
+      maquina: txt(r[1]),
+      tipo,
+      unidade,
+      quantidade: num(r[3]),
+    });
+  }
+  return {
+    linhas,
+    ignoradas,
+    somaHoras: linhas.filter((l) => l.unidade === "HORA").reduce((s, l) => s + l.quantidade, 0),
+    somaKm: linhas.filter((l) => l.unidade === "KM").reduce((s, l) => s + l.quantidade, 0),
+    tiposSemMapa: [...semMapa],
+    erro: null,
+  };
+}

@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+
+import { acimaDaMedia, calcular, mediasPorTipo, porUnidade, totalizar, type Agregado, type Movimento } from "@/lib/calc";
+import { dataExcel, deveExcluir, extrairCodigo, parseCustos, parseKm } from "@/lib/parse";
+
+const ag = (codigo: string | null, descricao: string, valor: number, extra: Partial<Agregado> = {}): Agregado => ({
+  codigo,
+  coligada: "1",
+  descricao_contabil: descricao,
+  excluir_calculo: false,
+  valor,
+  litros: 0,
+  ...extra,
+});
+
+const mov = (codigo: string, tipo: string, unidade: "HORA" | "KM", quantidade: number): Movimento => ({
+  codigo,
+  codigo_original: codigo.padStart(5, "0"),
+  maquina: `Máquina ${codigo}`,
+  tipo,
+  unidade,
+  quantidade,
+});
+
+const padrao = [
+  { nome: "Combustível", itens: ["COMBUSTIVEIS E LUBRIFICANTES"] },
+  { nome: "Peças e Pneus", itens: ["PECAS, ACESSORIOS E MATERIAIS", "PNEUS E CAMARAS"] },
+];
+
+describe("código da máquina", () => {
+  it("extrai o código de NOMECUSTO sem zeros à esquerda", () => {
+    expect(extrairCodigo("M7105 - POLO TRACK")).toBe("7105");
+    expect(extrairCodigo("M6 - TRATOR MF 265")).toBe("6");
+    expect(extrairCodigo("CAVALO MECÂNICO VW 25420 CONSTELLATION M6263")).toBe("6263");
+    expect(extrairCodigo("M06905 - CAMINHÃO")).toBe("6905");
+  });
+
+  it("deixa centros de rateio sem código", () => {
+    expect(extrairCodigo("RATEIO MAQUINAS LEVES")).toBeNull();
+    expect(extrairCodigo("CUSTO PESSOAL COLHEITADEIRAS")).toBeNull();
+    expect(extrairCodigo("TRATOR JOHN DEERE 5705")).toBeNull();
+  });
+});
+
+describe("linhas ( - )", () => {
+  it("marca para exclusão só as descrições que começam com ( - )", () => {
+    expect(deveExcluir("( - ) TRANSFERENCIA DE CUSTOS")).toBe(true);
+    expect(deveExcluir("( - ) OUTROS CUSTOS")).toBe(true);
+    expect(deveExcluir("DEPRECIACOES")).toBe(false);
+  });
+
+  it("não entram em nenhum cálculo, mas os demais negativos entram", () => {
+    const r = calcular({
+      agregados: [
+        ag("10", "DEPRECIACOES", 1000),
+        ag("10", "DEPRECIACOES", -90),
+        ag("10", "( - ) TRANSFERENCIA DE CUSTOS", -910, { excluir_calculo: true }),
+      ],
+      movimentos: [mov("10", "Trator", "HORA", 10)],
+      vinculos: [],
+      colunas: padrao,
+    });
+    expect(r.maquinas[0]?.total).toBe(910);
+    expect(r.excluido).toBe(-910);
+  });
+});
+
+describe("custo por máquina", () => {
+  const agregados = [
+    ag("10", "COMBUSTIVEIS E LUBRIFICANTES", 600, { litros: 100 }),
+    ag("10", "PNEUS E CAMARAS", 300),
+    ag("10", "SEGUROS", 100),
+    ag("20", "PECAS, ACESSORIOS E MATERIAIS", 500),
+    ag("20", "COMBUSTIVEIS E LUBRIFICANTES", 400, { litros: 80 }),
+    ag("30", "SEGUROS", 50),
+    ag(null, "SALARIOS E ORDENADOS", 2000),
+    ag("99", "IPVA", 70),
+  ];
+  const movimentos = [
+    mov("10", "Caminhão", "KM", 1000),
+    mov("20", "Trator", "HORA", 40),
+    mov("30", "Automóvel", "KM", 0),
+    mov("40", "Trator", "HORA", 5),
+  ];
+  const r = calcular({ agregados, movimentos, vinculos: [], colunas: padrao });
+  const maq = (c: string) => r.maquinas.find((m) => m.codigo === c)!;
+
+  it("divide o custo total pelos km ou horas", () => {
+    expect(maq("10").total).toBe(1000);
+    expect(maq("10").porUnidade).toBe(1);
+    expect(maq("20").porUnidade).toBe(22.5);
+  });
+
+  it("não calcula R$/unidade sem km ou horas", () => {
+    expect(maq("30").porUnidade).toBeNull();
+    expect(maq("99").porUnidade).toBeNull();
+    expect(maq("99").temMovimento).toBe(false);
+  });
+
+  it("soma colunas da visão + Custo de Manutenção = Custo Total em toda máquina", () => {
+    for (const m of r.maquinas) {
+      expect(m.colunas.reduce((s, v) => s + v, 0) + m.manutencao).toBeCloseTo(m.total, 6);
+    }
+    expect(maq("10").colunas).toEqual([600, 300]);
+    expect(maq("10").manutencao).toBe(100);
+  });
+
+  it("mostra o consumo em km/L para veículos e L/h para máquinas", () => {
+    expect(maq("10").consumo).toBe(10);
+    expect(maq("20").consumo).toBe(2);
+  });
+
+  it("mantém os centros de rateio separados, sem distribuir entre as máquinas", () => {
+    expect(r.rateio.total).toBe(2000);
+    expect(r.maquinas.reduce((s, m) => s + m.total, 0)).toBe(2020);
+  });
+
+  it("nunca soma horas com km", () => {
+    const u = porUnidade(r.maquinas, padrao.length);
+    expect(u.KM.quantidade).toBe(1000);
+    expect(u.HORA.quantidade).toBe(45);
+    expect(u.KM.porUnidade).toBe(1.05);
+    expect(u.HORA.porUnidade).toBe(20);
+    expect(totalizar(r.maquinas, 2).total).toBe(2020);
+  });
+
+  it("aplica o vínculo manual entre código de custo e código de km", () => {
+    const v = calcular({ agregados, movimentos, vinculos: [{ codigo_custo: "99", codigo_km: "40" }], colunas: padrao });
+    const m40 = v.maquinas.find((m) => m.codigo === "40")!;
+    expect(m40.total).toBe(70);
+    expect(m40.porUnidade).toBe(14);
+    expect(v.maquinas.some((m) => m.codigo === "99")).toBe(false);
+  });
+
+  it("destaca quem passa de 1,5x a média do mesmo Tipo", () => {
+    const linhas = calcular({
+      agregados: [ag("1", "SEGUROS", 100), ag("2", "SEGUROS", 100), ag("3", "SEGUROS", 700)],
+      movimentos: [mov("1", "Trator", "HORA", 10), mov("2", "Trator", "HORA", 10), mov("3", "Trator", "HORA", 10)],
+      vinculos: [],
+      colunas: [],
+    }).maquinas;
+    const medias = mediasPorTipo(linhas);
+    expect(linhas.filter((l) => acimaDaMedia(l, medias)).map((l) => l.codigo)).toEqual(["3"]);
+  });
+});
+
+describe("planilha de km/horas", () => {
+  const mapa = [
+    { tipo: "Trator", unidade: "HORA" as const },
+    { tipo: "Ônibus", unidade: "KM" as const },
+  ];
+  const rows = [
+    ["Movimento das Máquinas"],
+    ["Empresa | Período"],
+    [],
+    ["Código", "Máquina", "Tipo", "Horas / Km Rodados"],
+    ["06420", "ÔNIBUS X", "Ônibus", 856],
+    ["00029", "TRATOR Y", "Trator", 132],
+    ["00500", "DRONE", "Drone", 12],
+    ["TOTAL", null, null, 1000],
+    [],
+    ["Obs.: coluna Tipo classificada"],
+  ];
+  const p = parseKm(rows, mapa);
+
+  it("lê o cabeçalho na linha 4 e ignora TOTAL, vazias e Obs.", () => {
+    expect(p.linhas).toHaveLength(3);
+    expect(p.ignoradas).toBe(2);
+  });
+
+  it("guarda o código original e o normalizado", () => {
+    expect(p.linhas[0]).toMatchObject({ codigo: "6420", codigo_original: "06420", unidade: "KM" });
+    expect(p.linhas[1]).toMatchObject({ codigo: "29", unidade: "HORA" });
+  });
+
+  it("usa KM e avisa quando o Tipo não tem mapeamento", () => {
+    expect(p.linhas[2]?.unidade).toBe("KM");
+    expect(p.tiposSemMapa).toEqual(["Drone"]);
+  });
+});
+
+describe("planilha de custos", () => {
+  it("converte a data do Excel e marca exclusões", () => {
+    expect(dataExcel(46356)).toBe("2026-11-30");
+    const cab = ["COLIGADA", "NOMECUSTO", "GRUPOCONTABILN9", "CONTA_CONTABIL", "DESCRICAO_CONTABIL", "NOMEPRODUTO", "COMPLEMENTO", "CODUND", "QUANTIDADE", "SALDOUNITARIO", "SALDO", "HISTFATURAMENTO", "DATA", "IDPARTIDA", "CODTMV", "DOCUMENTO"];
+    const p = parseCustos([
+      cab,
+      ["1", "M7105 - POLO", "g", "c", "SEGUROS", null, null, null, 0, 0, 83.56, null, 46356, 1, null, null],
+      ["1", "M7105 - POLO", "g", "c", "( - ) OUTROS CUSTOS", null, null, null, 0, 0, -83.56, null, 46356, 2, null, null],
+      ["1", "RATEIO MAQUINAS LEVES", "g", "c", "SEGUROS", null, null, null, 0, 0, 10, null, 46356, 3, null, null],
+    ]);
+    expect(p.linhas).toHaveLength(3);
+    expect(p.somaCalculo).toBeCloseTo(93.56, 6);
+    expect(p.excluidas).toBe(1);
+    expect(p.maquinas).toBe(1);
+    expect(p.linhas[2]?.codigo).toBeNull();
+  });
+});
