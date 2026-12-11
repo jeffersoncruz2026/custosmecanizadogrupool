@@ -283,3 +283,110 @@ export function resumoPainel(
     acima: linhas.filter((l) => acimaDaMedia(l, medias)).length,
   };
 }
+
+export type VeiculoDetalhado = MaquinaLinha & {
+  combustivel: number;
+  custoManutencao: number;
+  combustivelManutencao: number;
+  depreciacao: number;
+  salarios: number;
+  reboque: number;
+  semReboque: number;
+  semReboquePorUnidade: number | null;
+};
+
+const semAcento = (texto: string) =>
+  texto
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toUpperCase();
+
+/**
+ * Abre o custo de cada veículo nos campos da tabela do Painel. O reboque fica separado
+ * das demais despesas e é associado ao veículo pelo vínculo manual, quando existir.
+ */
+export function detalharVeiculos(entrada: {
+  linhas: MaquinaLinha[];
+  agregados: Agregado[];
+  vinculos: Vinculo[];
+  nomes?: Map<string, string>;
+}): VeiculoDetalhado[] {
+  const { linhas, agregados, vinculos, nomes } = entrada;
+  const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
+  const codigos = new Set(linhas.map((l) => l.codigo));
+  const custos = new Map<string, { combustivel: number; manutencao: number; depreciacao: number; salarios: number; reboque: number }>();
+
+  for (const a of agregados) {
+    if (a.excluir_calculo || a.codigo == null) continue;
+    const codigo = vinculo.get(a.codigo) ?? a.codigo;
+    if (!codigos.has(codigo)) continue;
+    const c = custos.get(codigo) ?? { combustivel: 0, manutencao: 0, depreciacao: 0, salarios: 0, reboque: 0 };
+    const descricao = semAcento(a.descricao_contabil);
+    const nome = semAcento(nomes?.get(a.codigo) ?? "");
+    if (nome.includes("REBOQ")) c.reboque += a.valor;
+    else if (descricao.includes("COMBUSTIV")) c.combustivel += a.valor;
+    else if (descricao.includes("DEPRECIAC")) c.depreciacao += a.valor;
+    else if (descricao.includes("SALARI")) c.salarios += a.valor;
+    else c.manutencao += a.valor;
+    custos.set(codigo, c);
+  }
+
+  return linhas.map((linha) => {
+    const c = custos.get(linha.codigo) ?? { combustivel: 0, manutencao: 0, depreciacao: 0, salarios: 0, reboque: 0 };
+    const semReboque = linha.total - c.reboque;
+    return {
+      ...linha,
+      combustivel: c.combustivel,
+      custoManutencao: c.manutencao,
+      combustivelManutencao: c.combustivel + c.manutencao,
+      depreciacao: c.depreciacao,
+      salarios: c.salarios,
+      reboque: c.reboque,
+      semReboque,
+      semReboquePorUnidade: linha.quantidade != null && linha.quantidade > 0 ? semReboque / linha.quantidade : null,
+    };
+  });
+}
+
+export type TotaisVeiculo = Totais & {
+  combustivel: number;
+  custoManutencao: number;
+  combustivelManutencao: number;
+  depreciacao: number;
+  salarios: number;
+  reboque: number;
+  semReboque: number;
+  semReboquePorUnidade: number | null;
+  consumo: number | null;
+};
+
+/** Totais da tabela de veículos; cada chamada deve receber uma única unidade. */
+export function totalizarVeiculos(linhas: VeiculoDetalhado[]): TotaisVeiculo {
+  const base = totalizar(linhas, 0);
+  const t = {
+    ...base,
+    combustivel: 0,
+    custoManutencao: 0,
+    combustivelManutencao: 0,
+    depreciacao: 0,
+    salarios: 0,
+    reboque: 0,
+    semReboque: 0,
+    semReboquePorUnidade: null as number | null,
+    consumo: null as number | null,
+  };
+  for (const l of linhas) {
+    t.combustivel += l.combustivel;
+    t.custoManutencao += l.custoManutencao;
+    t.combustivelManutencao += l.combustivelManutencao;
+    t.depreciacao += l.depreciacao;
+    t.salarios += l.salarios;
+    t.reboque += l.reboque;
+    t.semReboque += l.semReboque;
+  }
+  t.semReboquePorUnidade = t.quantidade > 0 ? t.semReboque / t.quantidade : null;
+  const unidade = linhas[0]?.unidade ?? null;
+  t.consumo =
+    t.litros > 0 && t.quantidade > 0 && unidade != null ? (unidade === "KM" ? t.quantidade / t.litros : t.litros / t.quantidade) : null;
+  return t;
+}

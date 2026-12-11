@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { acimaDaMedia, calcular, mediasPorTipo, porUnidade, resumoPainel, totalizar, type Agregado, type Movimento } from "@/lib/calc";
+import {
+  acimaDaMedia,
+  calcular,
+  detalharVeiculos,
+  mediasPorTipo,
+  porUnidade,
+  resumoPainel,
+  totalizar,
+  totalizarVeiculos,
+  type Agregado,
+  type Movimento,
+} from "@/lib/calc";
 import { dataExcel, deveExcluir, extrairCodigo, parseCustos, parseKm } from "@/lib/parse";
 
 const ag = (codigo: string | null, descricao: string, valor: number, extra: Partial<Agregado> = {}): Agregado => ({
@@ -236,5 +247,52 @@ describe("painel de custo", () => {
     expect(p.km.porUnidade).toBeCloseTo(800 / 600);
     expect(p.hora.porUnidade).toBeCloseTo(20);
     expect(p.hora.consumo).toBeCloseTo(4);
+  });
+});
+
+describe("custos por veículo no painel", () => {
+  const agregados = [
+    ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 300, { litros: 50 }),
+    ag("1", "DEPRECIACOES", 100),
+    ag("1", "SALARIOS E ORDENADOS", 50),
+    ag("1", "SEGUROS", 100),
+    ag("99", "PECAS, ACESSORIOS E MATERIAIS", 80),
+  ];
+  const linhas = calcular({
+    agregados,
+    movimentos: [mov("1", "Caminhão", "KM", 500)],
+    vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
+    colunas: padrao,
+  }).maquinas;
+  const detalhado = detalharVeiculos({
+    linhas,
+    agregados,
+    vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
+    nomes: new Map([["99", "M99 - CARRETA SEMI REBOQUE"]]),
+  })[0]!;
+
+  it("separa combustível, manutenção, depreciação e salários sem perder o total", () => {
+    expect(detalhado.combustivel).toBe(300);
+    expect(detalhado.custoManutencao).toBe(100);
+    expect(detalhado.depreciacao).toBe(100);
+    expect(detalhado.salarios).toBe(50);
+    expect(detalhado.combustivel + detalhado.custoManutencao + detalhado.depreciacao + detalhado.salarios + detalhado.reboque).toBe(630);
+    expect(detalhado.total).toBe(630);
+  });
+
+  it("usa o vínculo manual para calcular os custos com e sem reboque por km", () => {
+    expect(detalhado.reboque).toBe(80);
+    expect(detalhado.semReboque).toBe(550);
+    expect(detalhado.porUnidade).toBeCloseTo(1.26);
+    expect(detalhado.semReboquePorUnidade).toBeCloseTo(1.1);
+  });
+
+  it("totaliza os campos da tabela na mesma unidade", () => {
+    const t = totalizarVeiculos([detalhado]);
+    expect(t.combustivelManutencao).toBe(400);
+    expect(t.quantidade).toBe(500);
+    expect(t.litros).toBe(50);
+    expect(t.consumo).toBe(10);
+    expect(t.semReboquePorUnidade).toBeCloseTo(1.1);
   });
 });

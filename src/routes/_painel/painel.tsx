@@ -2,9 +2,10 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 
 import { Cabecalho, SemDados, corSerie } from "@/components/analise";
+import { CustosVeiculos } from "@/components/custos-veiculos";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { MANUTENCAO, resumoPainel } from "@/lib/calc";
+import { MANUTENCAO, detalharVeiculos, resumoPainel } from "@/lib/calc";
 import { useFiltros } from "@/lib/filtros";
 import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
@@ -41,6 +42,9 @@ function PainelCusto() {
 
   const categoria = a.filtroTipo && a.tipos.includes(a.filtroTipo) ? a.filtroTipo : null;
   const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria);
+  const nomesVeiculos = new Map<string, string>();
+  for (const c of a.custosComp) if (c.nomecusto) nomesVeiculos.set(c.codigo, c.nomecusto);
+  const veiculos = detalharVeiculos({ linhas: a.linhas, agregados: a.agregados, vinculos: a.vinculos, nomes: nomesVeiculos });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
 
@@ -166,6 +170,8 @@ function PainelCusto() {
           detalhe={r.rateioNoTotal ? "Sem máquina; incluído no total" : "Sem máquina; fora da categoria"}
         />
       </div>
+
+      <CustosVeiculos linhas={veiculos} />
     </section>
   );
 }

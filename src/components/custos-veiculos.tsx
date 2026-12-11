@@ -1,0 +1,139 @@
+import { Link } from "@tanstack/react-router";
+
+import { totalizarVeiculos, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
+import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
+
+const dinheiro = (valor: number | null) => (valor == null || valor === 0 ? "—" : fmtBRL(valor));
+const porUnidade = (valor: number | null, unidade: VeiculoDetalhado["unidade"]) =>
+  valor == null ? "—" : `${fmtBRL(valor)}/${rotuloUnidade(unidade)}`;
+
+const CABECALHOS = [
+  "M",
+  "Patrimônio",
+  "Custo combustível",
+  "Km rodado / hr",
+  "Quantidade litros",
+  "Média km/L ou L/h",
+  "Custo manutenção",
+  "Custo combustível + manutenção",
+  "Custo km (ou R$/h)",
+  "Depreciação",
+  "Salários",
+  "Custo total (c/ salário e deprec.)",
+  "Unid.",
+  "Custo reboque",
+  "Custo sem reboque /km",
+  "Custo total km + semirreboque",
+];
+
+export function CustosVeiculos({ linhas }: { linhas: VeiculoDetalhado[] }) {
+  const ordenadas = [...linhas].sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
+  const totais = (["KM", "HORA", null] as const)
+    .map((unidade) => ({ unidade, total: totalizarVeiculos(ordenadas.filter((l) => l.unidade === unidade)) }))
+    .filter((g) => g.total.n > 0);
+
+  return (
+    <div className="border-t border-border">
+      <div className="flex flex-wrap items-end justify-between gap-2 px-3 py-3 sm:px-4">
+        <div>
+          <h2 className="text-sm font-bold text-sidebar uppercase">Custos por veículo</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">Custos do período e dos filtros selecionados no painel.</p>
+        </div>
+        <p className="max-w-xl text-[11px] text-muted-foreground">
+          Reboques são associados pelos vínculos manuais. Os totais de km e horas ficam separados.
+        </p>
+      </div>
+
+      <div className="max-h-[42rem] overflow-auto border-t border-border">
+        <table className="w-full min-w-[108rem] border-collapse bg-card text-[11px]">
+          <thead className="sticky top-0 z-10 bg-sidebar text-sidebar-foreground">
+            <tr>
+              {CABECALHOS.map((cabecalho, i) => (
+                <th
+                  key={cabecalho}
+                  scope="col"
+                  className={`h-14 border-r border-sidebar-border px-2 py-1.5 text-[10px] leading-tight font-semibold uppercase last:border-r-0 ${
+                    i === 1 ? "min-w-64 text-left" : i >= 2 ? "min-w-28 text-right" : "text-left"
+                  }`}
+                >
+                  {cabecalho}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {totais.map((g) => (
+              <LinhaTotal key={g.unidade ?? "sem-movimento"} unidade={g.unidade} total={g.total} />
+            ))}
+            {ordenadas.map((l) => (
+              <tr key={l.codigo} className="border-t border-border transition-colors even:bg-muted/30 hover:bg-accent/60">
+                <td className="px-2 py-1.5 font-medium whitespace-nowrap tabular-nums">
+                  <Link
+                    to="/maquinas/$codigo"
+                    params={{ codigo: l.codigo }}
+                    search={(anterior) => anterior}
+                    className="hover:underline"
+                  >
+                    {l.codigoOriginal}
+                  </Link>
+                </td>
+                <td className="max-w-72 truncate px-2 py-1.5 uppercase" title={l.maquina}>
+                  {l.maquina || l.codigoOriginal}
+                </td>
+                <Numero valor={dinheiro(l.combustivel)} />
+                <Numero valor={fmtQtd(l.quantidade)} />
+                <Numero valor={l.litros === 0 ? "—" : fmtQtd(l.litros)} />
+                <Numero valor={l.consumo == null ? "—" : `${fmtNum(l.consumo, 2)} ${l.unidade === "KM" ? "km/L" : "L/h"}`} />
+                <Numero valor={dinheiro(l.custoManutencao)} />
+                <Numero valor={dinheiro(l.combustivelManutencao)} />
+                <Numero valor={porUnidade(l.porUnidade, l.unidade)} />
+                <Numero valor={dinheiro(l.depreciacao)} />
+                <Numero valor={dinheiro(l.salarios)} />
+                <Numero valor={dinheiro(l.total)} forte />
+                <td className="px-2 py-1.5 text-center whitespace-nowrap">{rotuloUnidade(l.unidade)}</td>
+                <Numero valor={dinheiro(l.reboque)} />
+                <Numero valor={porUnidade(l.semReboquePorUnidade, l.unidade)} />
+                <Numero valor={porUnidade(l.porUnidade, l.unidade)} />
+              </tr>
+            ))}
+            {ordenadas.length === 0 && (
+              <tr className="border-t border-border">
+                <td colSpan={CABECALHOS.length} className="px-4 py-10 text-center text-muted-foreground">
+                  Nenhum veículo encontrado com esses filtros.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function Numero({ valor, forte = false }: { valor: string; forte?: boolean }) {
+  return <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${forte ? "font-semibold" : ""}`}>{valor}</td>;
+}
+
+function LinhaTotal({ unidade, total }: { unidade: VeiculoDetalhado["unidade"]; total: TotaisVeiculo }) {
+  const rotulo = unidade === "KM" ? "TOTAL — KM" : unidade === "HORA" ? "TOTAL — HORAS" : "TOTAL — SEM KM/HORAS";
+  return (
+    <tr className="bg-secondary font-semibold text-secondary-foreground">
+      <td className="px-2 py-1.5 whitespace-nowrap">{rotulo}</td>
+      <td className="px-2 py-1.5">{fmtNum(total.n)} veículos</td>
+      <Numero valor={dinheiro(total.combustivel)} />
+      <Numero valor={unidade == null ? "—" : fmtQtd(total.quantidade)} />
+      <Numero valor={total.litros === 0 ? "—" : fmtQtd(total.litros)} />
+      <Numero valor={total.consumo == null ? "—" : `${fmtNum(total.consumo, 2)} ${unidade === "KM" ? "km/L" : "L/h"}`} />
+      <Numero valor={dinheiro(total.custoManutencao)} />
+      <Numero valor={dinheiro(total.combustivelManutencao)} />
+      <Numero valor={porUnidade(total.porUnidade, unidade)} />
+      <Numero valor={dinheiro(total.depreciacao)} />
+      <Numero valor={dinheiro(total.salarios)} />
+      <Numero valor={dinheiro(total.total)} />
+      <td className="px-2 py-1.5 text-center">{rotuloUnidade(unidade)}</td>
+      <Numero valor={dinheiro(total.reboque)} />
+      <Numero valor={porUnidade(total.semReboquePorUnidade, unidade)} />
+      <Numero valor={porUnidade(total.porUnidade, unidade)} />
+    </tr>
+  );
+}
