@@ -338,30 +338,37 @@ export function detalharVeiculos(entrada: {
   linhas: MaquinaLinha[];
   agregados: Agregado[];
   vinculos: Vinculo[];
+  colunas: ColunaVisao[];
   nomes?: Map<string, string>;
 }): VeiculoDetalhado[] {
-  const { linhas, agregados, vinculos, nomes } = entrada;
+  const { linhas, agregados, vinculos, colunas, nomes } = entrada;
   const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
   const codigos = new Set(linhas.map((l) => l.codigo));
-  const custos = new Map<string, { combustivel: number; manutencao: number; depreciacao: number; salarios: number; reboque: number }>();
+  const reboques = new Map<string, number>();
 
   for (const a of agregados) {
     if (a.excluir_calculo || a.codigo == null) continue;
     const codigo = vinculo.get(a.codigo) ?? a.codigo;
     if (!codigos.has(codigo)) continue;
-    const c = custos.get(codigo) ?? { combustivel: 0, manutencao: 0, depreciacao: 0, salarios: 0, reboque: 0 };
-    const descricao = semAcento(a.descricao_contabil);
-    const nome = semAcento(nomes?.get(a.codigo) ?? "");
-    if (nome.includes("REBOQ")) c.reboque += a.valor;
-    else if (descricao.includes("COMBUSTIV")) c.combustivel += a.valor;
-    else if (descricao.includes("DEPRECIAC")) c.depreciacao += a.valor;
-    else if (descricao.includes("SALARI")) c.salarios += a.valor;
-    else c.manutencao += a.valor;
-    custos.set(codigo, c);
+    if (semAcento(nomes?.get(a.codigo) ?? "").includes("REBOQ")) {
+      reboques.set(codigo, (reboques.get(codigo) ?? 0) + a.valor);
+    }
   }
 
   return linhas.map((linha) => {
-    const c = custos.get(linha.codigo) ?? { combustivel: 0, manutencao: 0, depreciacao: 0, salarios: 0, reboque: 0 };
+    // Os valores já foram classificados por conta + complemento em calcular.
+    // A tabela não deve reclassificar os lançamentos pela descrição original.
+    const somarColunas = (trecho: string) => colunas.reduce(
+      (soma, coluna, i) => soma + (semAcento(coluna.nome).includes(trecho) ? (linha.colunas[i] ?? 0) : 0),
+      0,
+    );
+    const c = {
+      combustivel: somarColunas("COMBUSTIV"),
+      manutencao: linha.manutencao,
+      depreciacao: somarColunas("DEPRECIAC"),
+      salarios: somarColunas("SALARI"),
+      reboque: reboques.get(linha.codigo) ?? 0,
+    };
     const semReboque = linha.total - c.reboque;
     return {
       ...linha,
@@ -391,7 +398,7 @@ export type TotaisVeiculo = Totais & {
 
 /** Totais da tabela de veículos; cada chamada deve receber uma única unidade. */
 export function totalizarVeiculos(linhas: VeiculoDetalhado[]): TotaisVeiculo {
-  const base = totalizar(linhas, 0);
+  const base = totalizar(linhas, Math.max(0, ...linhas.map((l) => l.colunas.length)));
   const t = {
     ...base,
     combustivel: 0,

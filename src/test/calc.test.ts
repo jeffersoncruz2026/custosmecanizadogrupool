@@ -260,14 +260,16 @@ describe("custos por veículo no painel", () => {
     ag("1", "SEGUROS", 100),
     ag("99", "PECAS, ACESSORIOS E MATERIAIS", 80),
   ];
+  const colunas = [...padrao, { nome: "Depreciação", itens: ["DEPRECIACOES"] }, { nome: "Salários", itens: ["SALARIOS E ORDENADOS"] }];
   const linhas = calcular({
     agregados,
     movimentos: [mov("1", "Caminhão", "KM", 500)],
     vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
-    colunas: padrao,
+    colunas,
   }).maquinas;
   const detalhado = detalharVeiculos({
     linhas,
+    colunas,
     agregados,
     vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
     nomes: new Map([["99", "M99 - CARRETA SEMI REBOQUE"]]),
@@ -340,5 +342,37 @@ describe("conta separada por complemento", () => {
     const m = r.maquinas[0];
     expect(m?.colunas).toEqual([100, 50]);
     expect(m?.manutencao).toBe(0);
+  });
+});
+
+
+describe("tabela acompanha a visão salva", () => {
+  it("reflete rateio por complemento em salários e outras colunas, sem reclassificar como manutenção", () => {
+    const agregados = [
+      ag("1", "RATEIO RECEBIDO", 100, { complemento: "PESSOAL" }),
+      ag("1", "RATEIO RECEBIDO", 40, { complemento: "OFICINA" }),
+      ag("1", "SEGUROS", 10),
+    ];
+    const montar = (colunas: { nome: string; itens: string[] }[]) => {
+      const r = calcular({ agregados, movimentos: [mov("1", "Ônibus", "KM", 100)], vinculos: [], colunas });
+      return detalharVeiculos({ linhas: r.maquinas, agregados, vinculos: [], colunas });
+    };
+    const colunas = [
+      { nome: "Salários", itens: [chaveItem("RATEIO RECEBIDO", "PESSOAL")] },
+      { nome: "Oficina", itens: [chaveItem("RATEIO RECEBIDO", "OFICINA")] },
+    ];
+    const linhas = montar(colunas);
+    expect(linhas[0]?.salarios).toBe(100);
+    expect(linhas[0]?.colunas).toEqual([100, 40]);
+    expect(linhas[0]?.custoManutencao).toBe(10);
+    const total = totalizarVeiculos(linhas);
+    expect(total.colunas).toEqual([100, 40]);
+    expect(total.colunas.reduce((s, v) => s + v, 0) + total.custoManutencao).toBe(total.total);
+    const alteradas = montar([{ nome: "Salários", itens: colunas.flatMap((c) => c.itens) }]);
+    expect(alteradas[0]?.salarios).toBe(140);
+    expect(alteradas[0]?.total).toBe(150);
+    const removidas = montar([]);
+    expect(removidas[0]?.salarios).toBe(0);
+    expect(removidas[0]?.custoManutencao).toBe(150);
   });
 });

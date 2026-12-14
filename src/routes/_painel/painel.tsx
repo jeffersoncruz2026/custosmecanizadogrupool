@@ -44,7 +44,7 @@ function PainelCusto() {
   const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria);
   const nomesVeiculos = new Map<string, string>();
   for (const c of a.custosComp) if (c.nomecusto) nomesVeiculos.set(c.codigo, c.nomecusto);
-  const veiculos = detalharVeiculos({ linhas: a.linhas, agregados: a.agregados, vinculos: a.vinculos, nomes: nomesVeiculos });
+  const veiculos = detalharVeiculos({ linhas: a.linhas, agregados: a.agregados, vinculos: a.vinculos, colunas: a.colunas, nomes: nomesVeiculos });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
 
@@ -171,7 +171,7 @@ function PainelCusto() {
         />
       </div>
 
-      <CustosVeiculos linhas={veiculos} />
+      <CustosVeiculos linhas={veiculos} colunas={a.nomesColunas} />
     </section>
   );
 }

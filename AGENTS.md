@@ -38,3 +38,5 @@ use the editor.
 - The app has no sign-in; RLS policies allow `anon`. Why: the owner asked for it. Do not add auth gates.
 - `xlsx` is installed from the SheetJS CDN tarball, not the npm registry. Why: the registry copy is outdated.
 - A visão item for one complement of an account is stored as the text `CONTA ▸ COMPLEMENTO` (helpers `chaveItem`/`separarItem`/`colunaDoItem` in `src/lib/calc.ts`); split accounts are listed in `contas_por_complemento`, and `v_custos_agregados` fills `complemento` only for them. Why: keeps saved visões and `salvar_visao` unchanged while letting one account feed several columns.
+
+- Vehicle cost tables render the selected view columns from `MaquinaLinha.colunas` and its maintenance remainder; never reclassify accounting descriptions in the table. Why: saved account/complement changes must match dashboard cards and table totals.
