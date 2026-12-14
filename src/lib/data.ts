@@ -40,6 +40,7 @@ export type AgregadoDb = {
   valor: number;
   litros: number;
   linhas: number;
+  complemento: string | null;
 };
 export type Rateio = {
   competencia_id: string;
@@ -110,6 +111,7 @@ export const agregadosQ = (competenciaId: string | null) =>
               .order("descricao_contabil")
               .order("coligada")
               .order("excluir_calculo")
+              .order("complemento")
               .range(de, ate) as unknown as PromiseLike<Resposta<AgregadoDb>>,
           ),
   });
@@ -199,3 +201,27 @@ export const lancamentosQ = (competenciaId: string | null, codigos: string[]) =>
               .range(de, ate),
           ),
   });
+
+/** Contas que a visão separa pelo campo Complemento. */
+export const contasComplementoQ = queryOptions({
+  queryKey: ["contas-por-complemento"],
+  queryFn: async (): Promise<string[]> => {
+    const { data, error } = await supabase.from("contas_por_complemento").select("descricao_contabil").order("descricao_contabil");
+    if (error) throw new Error(error.message);
+    return data.map((c) => c.descricao_contabil);
+  },
+});
+
+/** Complementos (sem a data) das contas separadas, de todas as competências. */
+export const complementosQ = queryOptions({
+  queryKey: ["complementos"],
+  queryFn: () =>
+    buscarTudo<{ descricao_contabil: string; complemento: string }>((de, ate) =>
+      supabase
+        .from("v_complementos")
+        .select("descricao_contabil, complemento")
+        .order("descricao_contabil")
+        .order("complemento")
+        .range(de, ate) as unknown as PromiseLike<Resposta<{ descricao_contabil: string; complemento: string }>>,
+    ),
+});

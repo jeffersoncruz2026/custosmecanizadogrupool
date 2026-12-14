@@ -16,7 +16,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from "@dnd-kit/utilities";
 import { useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertTriangle, Check, ChevronDown, Copy, FolderPlus, GripVertical, Plus, Save, Search, Star, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Copy, FolderPlus, GripVertical, Merge, Plus, Save, Search, Split, Star, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -37,8 +37,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { MANUTENCAO } from "@/lib/calc";
-import { descricoesQ, visoesQ, type Visao } from "@/lib/data";
+import { MANUTENCAO, chaveItem, separarItem } from "@/lib/calc";
+import { complementosQ, contasComplementoQ, descricoesQ, visoesQ, type Visao } from "@/lib/data";
 import { useFiltros } from "@/lib/filtros";
 import { fmtBRL, fmtNum } from "@/lib/format";
 import { useAnalise, type Analise } from "@/lib/use-analise";
@@ -77,6 +77,8 @@ function Visoes() {
   const a = useAnalise();
   const { filtros, alterar } = useFiltros();
   const { data: descricoes } = useSuspenseQuery(descricoesQ);
+  const { data: contasSeparadas } = useSuspenseQuery(contasComplementoQ);
+  const { data: complementosTodos } = useSuspenseQuery(complementosQ);
   const [nova, setNova] = useState(false);
 
   useEffect(() => setNova(false), [filtros.visao]);
@@ -84,10 +86,22 @@ function Visoes() {
   const valores = useMemo(() => {
     const m = new Map<string, number>();
     for (const g of a.agregados) {
-      if (!g.excluir_calculo) m.set(g.descricao_contabil, (m.get(g.descricao_contabil) ?? 0) + g.valor);
+      if (g.excluir_calculo) continue;
+      m.set(g.descricao_contabil, (m.get(g.descricao_contabil) ?? 0) + g.valor);
+      if (g.complemento != null) {
+        const chave = chaveItem(g.descricao_contabil, g.complemento);
+        m.set(chave, (m.get(chave) ?? 0) + g.valor);
+      }
     }
     return m;
   }, [a.agregados]);
+  // Complementos de cada conta separada: os de todas as competências e os do mês aberto.
+  const complementos = useMemo(() => {
+    const m = new Map<string, Set<string>>(contasSeparadas.map((d) => [d, new Set<string>()]));
+    for (const c of complementosTodos) m.get(c.descricao_contabil)?.add(c.complemento);
+    for (const g of a.agregados) if (g.complemento != null) m.get(g.descricao_contabil)?.add(g.complemento);
+    return new Map([...m].map(([d, cs]) => [d, [...cs].map((c) => chaveItem(d, c))]));
+  }, [contasSeparadas, complementosTodos, a.agregados]);
   const custoTotal = useMemo(
     () => a.custosComp.reduce((s, c) => s + c.valor, 0) + a.rateios.reduce((s, r) => s + r.valor, 0),
     [a.custosComp, a.rateios],
@@ -110,6 +124,7 @@ function Visoes() {
         analise={a}
         visao={visao}
         descricoes={descricoes}
+        complementos={complementos}
         valores={valores}
         custoTotal={custoTotal}
         competencia={a.rotuloCompetencia}
@@ -128,6 +143,7 @@ function Editor({
   analise,
   visao,
   descricoes,
+  complementos,
   valores,
   custoTotal,
   competencia,
@@ -138,6 +154,7 @@ function Editor({
   analise: Analise;
   visao: Visao | null;
   descricoes: string[];
+  complementos: Map<string, string[]>;
   valores: Map<string, number>;
   custoTotal: number;
   competencia: string;
@@ -157,6 +174,7 @@ function Editor({
   const [dialogo, setDialogo] = useState<{ comoNova: boolean; nome: string } | null>(null);
   const [excluindo, setExcluindo] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  const [juntando, setJuntando] = useState<string | null>(null);
 
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -165,10 +183,25 @@ function Editor({
 
   const valor = (d: string) => valores.get(d) ?? 0;
   const usadas = new Set(colunas.flatMap((c) => c.itens));
-  const todas = [...new Set([...descricoes, ...valores.keys()])];
-  const livres = todas.filter((d) => !usadas.has(d)).sort((x, y) => valor(y) - valor(x) || x.localeCompare(y, "pt-BR"));
+  const contas = [...new Set([...descricoes, ...[...valores.keys()].filter((k) => separarItem(k).complemento == null)])];
+  // Conta separada vira um item por complemento; se a conta inteira está numa coluna, os complementos vão junto.
+  const todas = contas.flatMap((d) => complementos.get(d) ?? [d]);
+  const livres = todas
+    .filter((d) => !usadas.has(d) && !usadas.has(separarItem(d).descricao))
+    .sort((x, y) => valor(y) - valor(x) || x.localeCompare(y, "pt-BR"));
   const termo = busca.trim().toLowerCase();
-  const disponiveis = termo ? livres.filter((d) => d.toLowerCase().includes(termo)) : livres;
+  const filtradas = termo ? livres.filter((d) => d.toLowerCase().includes(termo)) : livres;
+  // Na lista, os complementos de uma conta ficam juntos, debaixo dela.
+  const blocos: { desc: string; itens: string[]; soma: number }[] = [];
+  for (const d of filtradas) {
+    const conta = separarItem(d).descricao;
+    const bloco = complementos.has(conta) ? blocos.find((b) => b.desc === conta) : undefined;
+    if (bloco) {
+      bloco.itens.push(d);
+      bloco.soma += valor(d);
+    } else blocos.push({ desc: complementos.has(conta) ? conta : d, itens: [d], soma: valor(d) });
+  }
+  blocos.sort((x, y) => y.soma - x.soma || x.desc.localeCompare(y.desc, "pt-BR"));
   const somaColuna = (c: Coluna) => c.itens.reduce((s, d) => s + valor(d), 0);
   const manutencao = livres.reduce((s, d) => s + valor(d), 0);
   const somaColunas = colunas.reduce((s, c) => s + somaColuna(c), 0);
@@ -179,6 +212,65 @@ function Editor({
     cols
       .map((c) => (c.key === colKey ? { ...c, itens: c.itens.filter((d) => d !== desc) } : c))
       .filter((c) => c.itens.length > 0 || c.grupo);
+
+  async function separar(desc: string) {
+    setOcupado(true);
+    try {
+      const { error } = await supabase.from("contas_por_complemento").insert({ descricao_contabil: desc });
+      if (error) throw new Error(error.message);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: contasComplementoQ.queryKey }),
+        queryClient.invalidateQueries({ queryKey: complementosQ.queryKey }),
+        queryClient.invalidateQueries({ queryKey: ["agregados"] }),
+      ]);
+      const filhos = (queryClient.getQueryData(complementosQ.queryKey) ?? [])
+        .filter((c) => c.descricao_contabil === desc)
+        .map((c) => chaveItem(desc, c.complemento));
+      // Se a conta já estava numa coluna, os complementos ficam nela até você movê-los.
+      setColunas((cs) => cs.map((c) => (c.itens.includes(desc) ? { ...c, itens: [...c.itens.filter((d) => d !== desc), ...filhos], grupo: true } : c)));
+      toast.success(`"${desc}" agora aparece separada por complemento.`);
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível separar a conta.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function juntar(desc: string) {
+    setOcupado(true);
+    try {
+      const { error } = await supabase.from("contas_por_complemento").delete().eq("descricao_contabil", desc);
+      if (error) throw new Error(error.message);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: contasComplementoQ.queryKey }),
+        queryClient.invalidateQueries({ queryKey: complementosQ.queryKey }),
+        queryClient.invalidateQueries({ queryKey: ["agregados"] }),
+      ]);
+      // A conta inteira volta para a primeira coluna que tinha um dos complementos.
+      setColunas((cs) => {
+        let colocada = false;
+        return cs
+          .map((c) => {
+            const tinha = c.itens.some((d) => separarItem(d).descricao === desc && separarItem(d).complemento != null);
+            if (!tinha) return c;
+            const itens = c.itens.filter((d) => separarItem(d).descricao !== desc || separarItem(d).complemento == null);
+            if (!colocada && !itens.includes(desc)) {
+              colocada = true;
+              itens.push(desc);
+            }
+            return { ...c, itens };
+          })
+          .filter((c) => c.itens.length > 0 || c.grupo);
+      });
+      toast.success(`"${desc}" voltou a ser uma conta só.`);
+    } catch (erro) {
+      toast.error(erro instanceof Error ? erro.message : "Não foi possível juntar a conta.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const nomeNovaColuna = (item: string) => separarItem(item).complemento ?? item;
 
   function aoSoltar(e: DragEndEvent) {
     setArrastando(null);
@@ -191,7 +283,7 @@ function Editor({
       if (alvo.tipo === "col") {
         setColunas((cs) => cs.map((c) => (c.key === alvo.key ? { ...c, itens: [...c.itens, ativo.desc], grupo: true } : c)));
       } else if (alvo.tipo === "area") {
-        setColunas((cs) => [...cs, { key: novaKey(), nome: ativo.desc, itens: [ativo.desc], grupo: false }]);
+        setColunas((cs) => [...cs, { key: novaKey(), nome: nomeNovaColuna(ativo.desc), itens: [ativo.desc], grupo: false }]);
       }
     } else if (ativo.tipo === "item") {
       if (alvo.tipo === "col" && alvo.key !== ativo.colKey) {
@@ -201,7 +293,7 @@ function Editor({
           ),
         );
       } else if (alvo.tipo === "area") {
-        setColunas((cs) => [...semItem(cs, ativo.colKey, ativo.desc), { key: novaKey(), nome: ativo.desc, itens: [ativo.desc], grupo: false }]);
+        setColunas((cs) => [...semItem(cs, ativo.colKey, ativo.desc), { key: novaKey(), nome: nomeNovaColuna(ativo.desc), itens: [ativo.desc], grupo: false }]);
       } else if (alvo.tipo === "disponiveis") {
         setColunas((cs) => semItem(cs, ativo.colKey, ativo.desc));
       }
@@ -330,13 +422,38 @@ function Editor({
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input aria-label="Buscar despesa" placeholder="Buscar despesa" className="pl-9" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Use <Split className="inline size-3" /> para separar uma conta pelo Complemento e mandar cada parte para uma coluna diferente.
+          </p>
           <ul className="mt-3 max-h-[42rem] space-y-2 overflow-y-auto pr-1">
-            {disponiveis.map((d) => (
-              <li key={d}>
-                <CartaoDisponivel desc={d} valor={valor(d)} />
-              </li>
-            ))}
-            {disponiveis.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">Nenhuma despesa disponível.</li>}
+            {blocos.map((b) =>
+              complementos.has(b.desc) ? (
+                <li key={b.desc} aria-label={`${b.desc} por complemento`} className="rounded-md border border-dashed border-border bg-muted/40 p-2">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-1 pb-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium" title={b.desc}>{b.desc}</p>
+                      <p className="text-xs text-muted-foreground">Separada por complemento</p>
+                    </div>
+                    <span className="text-sm font-medium tabular-nums">{fmtBRL(b.soma)}</span>
+                    <Button size="sm" variant="ghost" disabled={ocupado} aria-label={`Juntar ${b.desc}`} title="Voltar a ser uma conta só" onClick={() => setJuntando(b.desc)}>
+                      <Merge className="size-4" />
+                    </Button>
+                  </div>
+                  <ul className="space-y-1">
+                    {b.itens.map((d) => (
+                      <li key={d}>
+                        <CartaoDisponivel desc={d} valor={valor(d)} />
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ) : (
+                <li key={b.desc}>
+                  <CartaoDisponivel desc={b.desc} valor={valor(b.desc)} aoSeparar={ocupado ? undefined : () => void separar(b.desc)} />
+                </li>
+              ),
+            )}
+            {blocos.length === 0 && <li className="py-6 text-center text-sm text-muted-foreground">Nenhuma despesa disponível.</li>}
           </ul>
         </Disponiveis>
 
@@ -431,7 +548,7 @@ function Editor({
       <DragOverlay>
         {arrastando && (
           <div className="rounded-md border border-primary bg-card px-3 py-2 text-sm font-medium shadow-lg">
-            {arrastando.tipo === "col" ? (colunas.find((c) => c.key === arrastando.key)?.nome ?? "Coluna") : arrastando.desc}
+            {arrastando.tipo === "col" ? (colunas.find((c) => c.key === arrastando.key)?.nome ?? "Coluna") : <RotuloItem item={arrastando.desc} />}
           </div>
         )}
       </DragOverlay>
@@ -461,6 +578,28 @@ function Editor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={juntando != null} onOpenChange={(aberto) => !aberto && setJuntando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Juntar "{juntando}" de novo?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A conta volta a ser um item só. Em outras visões salvas que usam os complementos dela, esses valores passam a entrar em Custo de Manutenção.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (juntando) void juntar(juntando);
+                setJuntando(null);
+              }}
+            >
+              Juntar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={excluindo} onOpenChange={setExcluindo}>
         <AlertDialogContent>
@@ -507,7 +646,26 @@ function AreaVisao({ ativo, children }: { ativo: boolean; children: ReactNode })
   );
 }
 
-function CartaoDisponivel({ desc, valor }: { desc: string; valor: number }) {
+/** Linha de apoio de uma coluna com um item só: a conta, e o complemento quando o nome não é ele. */
+function subtitulo(nome: string, item: string) {
+  const { descricao, complemento } = separarItem(item);
+  if (complemento == null) return item;
+  return nome === complemento ? descricao : `${descricao} · ${complemento}`;
+}
+
+/** Nome de um item da visão; o de um complemento mostra a conta embaixo, em letra menor. */
+function RotuloItem({ item }: { item: string }) {
+  const { descricao, complemento } = separarItem(item);
+  if (complemento == null) return <span className="block truncate" title={item}>{item}</span>;
+  return (
+    <span className="block min-w-0" title={item}>
+      <span className="block truncate">{complemento}</span>
+      <span className="block truncate text-[0.7rem] text-muted-foreground">{descricao}</span>
+    </span>
+  );
+}
+
+function CartaoDisponivel({ desc, valor, aoSeparar }: { desc: string; valor: number; aoSeparar?: (() => void) | undefined }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: `disp:${desc}`, data: { tipo: "disp", desc } });
   return (
     <div
@@ -515,13 +673,28 @@ function CartaoDisponivel({ desc, valor }: { desc: string; valor: number }) {
       {...attributes}
       {...listeners}
       className={cn(
-        "grid cursor-grab touch-none grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:border-primary",
+        "grid cursor-grab touch-none grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:border-primary",
         isDragging && "opacity-40",
       )}
     >
       <GripVertical className="size-4 text-muted-foreground" />
-      <span className="truncate" title={desc}>{desc}</span>
+      <RotuloItem item={desc} />
       <span className={cn("tabular-nums", valor === 0 ? "text-muted-foreground" : "font-medium")}>{fmtBRL(valor)}</span>
+      {separarItem(desc).complemento == null ? (
+        <button
+          type="button"
+          aria-label={`Separar ${desc} por complemento`}
+          title="Separar por complemento"
+          disabled={!aoSeparar}
+          className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-40"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={aoSeparar}
+        >
+          <Split className="size-4" />
+        </button>
+      ) : (
+        <span />
+      )}
     </div>
   );
 }
@@ -535,7 +708,7 @@ function ItemGrupo({ colKey, desc, valor, aoRemover }: { colKey: string; desc: s
       {...listeners}
       className={cn("grid cursor-grab touch-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded border border-border bg-background px-2 py-1 text-xs", isDragging && "opacity-40")}
     >
-      <span className="truncate" title={desc}>{desc}</span>
+      <RotuloItem item={desc} />
       <span className="tabular-nums">{fmtBRL(valor)}</span>
       <button type="button" aria-label={`Devolver ${desc}`} className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" onPointerDown={(e) => e.stopPropagation()} onClick={aoRemover}>
         <X className="size-3" />
@@ -615,7 +788,7 @@ function CartaoColuna({
               {coluna.nome}
             </button>
           )}
-          {unico && coluna.nome !== coluna.itens[0] && <p className="truncate text-xs text-muted-foreground">{coluna.itens[0]}</p>}
+          {unico && coluna.nome !== coluna.itens[0] && <p className="truncate text-xs text-muted-foreground" title={coluna.itens[0]}>{subtitulo(coluna.nome, coluna.itens[0] ?? "")}</p>}
         </div>
         <span className="text-sm font-semibold tabular-nums">{fmtBRL(soma)}</span>
         <button type="button" aria-label={`Remover coluna ${coluna.nome}`} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={aoRemover}>

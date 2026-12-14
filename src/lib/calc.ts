@@ -13,6 +13,8 @@ export type Agregado = {
   excluir_calculo: boolean;
   valor: number;
   litros: number;
+  /** Só vem preenchido para contas separadas por complemento. */
+  complemento?: string | null;
 };
 
 export type Movimento = {
@@ -27,6 +29,34 @@ export type Movimento = {
 export type Vinculo = { codigo_custo: string; codigo_km: string };
 
 export type ColunaVisao = { nome: string; itens: string[] };
+
+/** Separa a conta do complemento no nome de um item da visão. */
+export const SEPARADOR_COMPLEMENTO = " ▸ ";
+export const SEM_COMPLEMENTO = "(sem complemento)";
+
+/** Complemento sem a data do fim (" - 30/11/2026"), igual à função normalizar_complemento do banco. */
+export function normalizarComplemento(c: string | null | undefined): string {
+  const limpo = (c ?? "").replace(/\s*-\s*\d{1,2}\/\d{1,2}\/\d{2,4}\s*$/, "").trim();
+  return limpo || SEM_COMPLEMENTO;
+}
+
+export const chaveItem = (descricao: string, complemento: string) => `${descricao}${SEPARADOR_COMPLEMENTO}${complemento}`;
+
+export function separarItem(item: string): { descricao: string; complemento: string | null } {
+  const i = item.indexOf(SEPARADOR_COMPLEMENTO);
+  return i < 0 ? { descricao: item, complemento: null } : { descricao: item.slice(0, i), complemento: item.slice(i + SEPARADOR_COMPLEMENTO.length) };
+}
+
+export function mapaColunas(colunas: ColunaVisao[]): Map<string, number> {
+  const m = new Map<string, number>();
+  colunas.forEach((c, i) => c.itens.forEach((d) => m.set(d, i)));
+  return m;
+}
+
+/** Coluna de uma despesa: o item da conta + complemento vale antes do item da conta inteira. */
+export function colunaDoItem(mapa: Map<string, number>, descricao: string, complemento: string | null | undefined): number | undefined {
+  return (complemento != null ? mapa.get(chaveItem(descricao, complemento)) : undefined) ?? mapa.get(descricao);
+}
 
 export type MaquinaLinha = {
   codigo: string;
@@ -63,8 +93,7 @@ export function calcular(entrada: {
 }): Resultado {
   const { agregados, movimentos, vinculos, colunas, nomes } = entrada;
   const n = colunas.length;
-  const colunaDe = new Map<string, number>();
-  colunas.forEach((c, i) => c.itens.forEach((d) => colunaDe.set(d, i)));
+  const colunaDe = mapaColunas(colunas);
   const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
 
   const mapa = new Map<string, MaquinaLinha>();
@@ -100,7 +129,7 @@ export function calcular(entrada: {
       excluido += a.valor;
       continue;
     }
-    const i = colunaDe.get(a.descricao_contabil);
+    const i = colunaDoItem(colunaDe, a.descricao_contabil, a.complemento);
     if (a.codigo == null) {
       if (i == null) rateio.manutencao += a.valor;
       else rateio.colunas[i] = (rateio.colunas[i] ?? 0) + a.valor;

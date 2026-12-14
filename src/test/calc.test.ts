@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   acimaDaMedia,
   calcular,
+  chaveItem,
+  normalizarComplemento,
   detalharVeiculos,
   mediasPorTipo,
   porUnidade,
@@ -294,5 +296,49 @@ describe("custos por veículo no painel", () => {
     expect(t.litros).toBe(50);
     expect(t.consumo).toBe(10);
     expect(t.semReboquePorUnidade).toBeCloseTo(1.1);
+  });
+});
+
+describe("conta separada por complemento", () => {
+  const leves = "RATEIO CUSTO DE PESSOAL - MAQUINAS LEVES";
+  const medias = "RATEIO CUSTO DE PESSOAL - MAQUINAS MEDIAS";
+
+  it("ignora a data do fim do complemento", () => {
+    expect(normalizarComplemento("RATEIO CUSTO DE PESSOAL - MAQUINAS LEVES - 30/11/2026")).toBe(leves);
+    expect(normalizarComplemento(null)).toBe("(sem complemento)");
+  });
+
+  it("manda cada complemento da mesma conta para a sua coluna", () => {
+    const r = calcular({
+      agregados: [
+        ag("1", "RATEIO RECEBIDO", 100, { complemento: leves }),
+        ag("2", "RATEIO RECEBIDO", 300, { complemento: medias }),
+      ],
+      movimentos: [mov("1", "Trator", "HORA", 10), mov("2", "Trator", "HORA", 10)],
+      vinculos: [],
+      colunas: [
+        { nome: "Pessoal leves", itens: [chaveItem("RATEIO RECEBIDO", leves)] },
+        { nome: "Pessoal médias", itens: [chaveItem("RATEIO RECEBIDO", medias)] },
+      ],
+    });
+    const m1 = r.maquinas.find((m) => m.codigo === "1");
+    const m2 = r.maquinas.find((m) => m.codigo === "2");
+    expect(m1?.colunas).toEqual([100, 0]);
+    expect(m2?.colunas).toEqual([0, 300]);
+  });
+
+  it("usa a conta inteira quando a visão não escolheu o complemento", () => {
+    const r = calcular({
+      agregados: [ag("1", "RATEIO RECEBIDO", 100, { complemento: leves }), ag("1", "RATEIO RECEBIDO", 50, { complemento: medias })],
+      movimentos: [mov("1", "Trator", "HORA", 10)],
+      vinculos: [],
+      colunas: [
+        { nome: "Leves", itens: [chaveItem("RATEIO RECEBIDO", leves)] },
+        { nome: "Rateio", itens: ["RATEIO RECEBIDO"] },
+      ],
+    });
+    const m = r.maquinas[0];
+    expect(m?.colunas).toEqual([100, 50]);
+    expect(m?.manutencao).toBe(0);
   });
 });

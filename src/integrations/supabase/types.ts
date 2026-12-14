@@ -36,6 +36,22 @@ export type Database = {
         }
         Relationships: []
       }
+      contas_por_complemento: {
+        Row: {
+          criado_em: string
+          descricao_contabil: string
+        }
+        ComputedFields: never
+        Insert: {
+          criado_em?: string
+          descricao_contabil: string
+        }
+        Update: {
+          criado_em?: string
+          descricao_contabil?: string
+        }
+        Relationships: []
+      }
       custos_lancamentos: {
         Row: {
           codigo: string | null
@@ -275,11 +291,20 @@ export type Database = {
       }
     }
     Views: {
+      v_complementos: {
+        Row: {
+          complemento: string | null
+          descricao_contabil: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_custos_agregados: {
         Row: {
           codigo: string | null
           coligada: string | null
           competencia_id: string | null
+          complemento: string | null
           descricao_contabil: string | null
           excluir_calculo: boolean | null
           linhas: number | null
@@ -347,6 +372,7 @@ export type Database = {
     }
     Functions: {
       definir_visao_padrao: { Args: { p_id: string }; Returns: undefined }
+      normalizar_complemento: { Args: { c: string }; Returns: string }
       salvar_visao: {
         Args: { p_colunas: Json; p_id: string; p_nome: string }
         Returns: string

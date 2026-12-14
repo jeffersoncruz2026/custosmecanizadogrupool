@@ -6,8 +6,8 @@ import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, R
 import { BarraFiltros, COR_MANUTENCAO, Cabecalho, Indicador, Painel, corSerie } from "@/components/analise";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { MANUTENCAO } from "@/lib/calc";
-import { lancamentosQ, type Lancamento } from "@/lib/data";
+import { MANUTENCAO, colunaDoItem, mapaColunas, normalizarComplemento } from "@/lib/calc";
+import { contasComplementoQ, lancamentosQ, type Lancamento } from "@/lib/data";
 import { evolucaoMensal } from "@/lib/evolucao";
 import { fmtBRL, fmtBRLCompacto, fmtData, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
@@ -34,6 +34,7 @@ function Detalhe() {
   const maquina = a.todas.find((m) => m.codigo === codigo);
   const codigos = [codigo, ...a.vinculos.filter((v) => v.codigo_km === codigo).map((v) => v.codigo_custo)];
   const { data: lancamentosTodos } = useSuspenseQuery(lancamentosQ(a.competencia?.id ?? null, codigos));
+  const { data: contasSeparadas } = useSuspenseQuery(contasComplementoQ);
   const lancamentos = a.filtroColigada ? lancamentosTodos.filter((l) => l.coligada === a.filtroColigada) : lancamentosTodos;
 
   const voltar = (
@@ -57,14 +58,15 @@ function Detalhe() {
   }
 
   const un = rotuloUnidade(maquina.unidade);
-  const colunaDe = new Map<string, number>();
-  a.colunas.forEach((c, i) => c.itens.forEach((d) => colunaDe.set(d, i)));
+  const colunaDe = mapaColunas(a.colunas);
+  const separadas = new Set(contasSeparadas);
   const grupos: { nome: string; cor: string; itens: Lancamento[] }[] = [
     ...a.nomesColunas.map((nome, i) => ({ nome, cor: corSerie(i), itens: [] as Lancamento[] })),
     { nome: MANUTENCAO, cor: COR_MANUTENCAO, itens: [] },
   ];
   for (const l of lancamentos) {
-    const i = colunaDe.get(l.descricao_contabil) ?? a.colunas.length;
+    const complemento = separadas.has(l.descricao_contabil) ? normalizarComplemento(l.complemento) : null;
+    const i = colunaDoItem(colunaDe, l.descricao_contabil, complemento) ?? a.colunas.length;
     grupos[i]?.itens.push(l);
   }
   const pizza = [
