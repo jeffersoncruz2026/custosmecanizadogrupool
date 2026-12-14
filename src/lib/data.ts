@@ -96,17 +96,18 @@ export const custosPorMaquinaQ = queryOptions({
     ),
 });
 
-export const agregadosQ = (competenciaId: string | null) =>
+export const agregadosQ = (competenciaIds: string[]) =>
   queryOptions({
-    queryKey: ["agregados", competenciaId],
+    queryKey: ["agregados", competenciaIds],
     queryFn: () =>
-      competenciaId == null
+      competenciaIds.length === 0
         ? Promise.resolve<AgregadoDb[]>([])
         : buscarTudo<AgregadoDb>((de, ate) =>
             supabase
               .from("v_custos_agregados")
               .select("*")
-              .eq("competencia_id", competenciaId)
+              .in("competencia_id", competenciaIds)
+              .order("competencia_id")
               .order("codigo")
               .order("descricao_contabil")
               .order("coligada")
@@ -116,17 +117,18 @@ export const agregadosQ = (competenciaId: string | null) =>
           ),
   });
 
-export const rateiosQ = (competenciaId: string | null) =>
+export const rateiosQ = (competenciaIds: string[]) =>
   queryOptions({
-    queryKey: ["rateios", competenciaId],
+    queryKey: ["rateios", competenciaIds],
     queryFn: () =>
-      competenciaId == null
+      competenciaIds.length === 0
         ? Promise.resolve<Rateio[]>([])
         : buscarTudo<Rateio>((de, ate) =>
             supabase
               .from("v_rateios")
               .select("*")
-              .eq("competencia_id", competenciaId)
+              .in("competencia_id", competenciaIds)
+              .order("competencia_id")
               .order("nomecusto")
               .order("coligada")
               .range(de, ate) as unknown as PromiseLike<Resposta<Rateio>>,

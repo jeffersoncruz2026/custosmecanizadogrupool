@@ -1,9 +1,18 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
+import { ChevronsUpDown, Settings2 } from "lucide-react";
 
 import { Cabecalho, SemDados, corSerie } from "@/components/analise";
 import { CustosVeiculos } from "@/components/custos-veiculos";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { MANUTENCAO, detalharVeiculos, resumoPainel } from "@/lib/calc";
 import { useFiltros } from "@/lib/filtros";
@@ -28,7 +37,7 @@ export const Route = createFileRoute("/_painel/painel")({
 const TODOS = "__todos__";
 
 function PainelCusto() {
-  const a = useAnalise();
+  const a = useAnalise({ acumularMeses: true });
   const { alterar } = useFiltros();
 
   if (!a.competencia) {
@@ -55,7 +64,9 @@ function PainelCusto() {
       cor: "var(--sidebar)",
       texto: "var(--sidebar)",
       textoCabecalho: "var(--sidebar-foreground)",
-      detalhe: categoria ? `${fmtNum(r.maquinas)} máquinas na categoria` : "Máquinas + rateio",
+      detalhe: categoria
+        ? `${fmtNum(r.maquinas)} máquinas na categoria`
+        : `${a.competenciasSelecionadas.length > 1 ? `${a.competenciasSelecionadas.length} meses acumulados · ` : ""}Máquinas + rateio`,
     },
     ...a.colunas.map((coluna, i) => ({
       nome: coluna.nome,
@@ -100,11 +111,10 @@ function PainelCusto() {
 
       <div className="mt-3 grid gap-px border-y border-border bg-border xl:grid-cols-[minmax(0,1fr)_15rem]">
         <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
-          <FiltroPainel
-            rotulo="Competência"
-            valor={a.competencia.id}
+          <FiltroCompetencias
+            selecionadas={a.competenciasSelecionadas.map((c) => c.id)}
             opcoes={a.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
-            aoMudar={(v) => alterar({ comp: v })}
+            aoMudar={(ids) => alterar({ comp: ids[0] ?? null, comps: ids.length > 1 ? ids.join(",") : null })}
           />
           <FiltroPainel
             rotulo="Visão"
@@ -173,6 +183,59 @@ function PainelCusto() {
 
       <CustosVeiculos linhas={veiculos} colunas={a.nomesColunas} />
     </section>
+  );
+}
+
+function FiltroCompetencias({
+  selecionadas,
+  opcoes,
+  aoMudar,
+}: {
+  selecionadas: string[];
+  opcoes: { valor: string; rotulo: string }[];
+  aoMudar: (ids: string[]) => void;
+}) {
+  const alternar = (id: string) => {
+    const marcado = selecionadas.includes(id);
+    if (marcado && selecionadas.length === 1) return;
+    aoMudar(marcado ? selecionadas.filter((item) => item !== id) : [...selecionadas, id]);
+  };
+  const rotulo = selecionadas.length === 1
+    ? (opcoes.find((o) => o.valor === selecionadas[0])?.rotulo ?? "1 mês selecionado")
+    : `${selecionadas.length} meses selecionados`;
+
+  return (
+    <div className="grid min-w-0 content-start gap-1 bg-manutencao px-3 py-2 text-manutencao-foreground">
+      <span className="text-[10px] font-semibold tracking-wide uppercase">Competência</span>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="Competência do painel"
+          className="flex h-8 min-w-0 items-center justify-between gap-2 rounded-none px-0 text-left text-sm font-semibold outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <span className="truncate">{rotulo}</span>
+          <ChevronsUpDown className="size-4 shrink-0 opacity-70" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-56">
+          <DropdownMenuLabel>Marque os meses para acumular</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => aoMudar(opcoes.map((o) => o.valor))}>Selecionar todos os meses</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {opcoes.map((opcao) => {
+            const marcado = selecionadas.includes(opcao.valor);
+            return (
+              <DropdownMenuCheckboxItem
+                key={opcao.valor}
+                checked={marcado}
+                disabled={marcado && selecionadas.length === 1}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={() => alternar(opcao.valor)}
+              >
+                {opcao.rotulo}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
   );
 }
 

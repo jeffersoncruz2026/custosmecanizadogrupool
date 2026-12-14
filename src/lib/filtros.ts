@@ -4,6 +4,8 @@ import { z } from "zod";
 
 export const filtrosSchema = z.object({
   comp: z.string().optional(),
+  /** Meses acumulados do Painel de Custo, separados por vírgula. */
+  comps: z.string().optional(),
   visao: z.string().optional(),
   col: z.string().optional(),
   tipo: z.string().optional(),

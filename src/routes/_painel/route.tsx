@@ -37,6 +37,7 @@ function Layout() {
   // Só os filtros globais acompanham a troca de página.
   const manter = {
     ...(filtros.comp ? { comp: filtros.comp } : {}),
+    ...(filtros.comps ? { comps: filtros.comps } : {}),
     ...(filtros.visao ? { visao: filtros.visao } : {}),
     ...(filtros.col ? { col: filtros.col } : {}),
     ...(filtros.tipo ? { tipo: filtros.tipo } : {}),

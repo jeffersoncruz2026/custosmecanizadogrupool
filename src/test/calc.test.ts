@@ -250,6 +250,27 @@ describe("painel de custo", () => {
     expect(p.hora.porUnidade).toBeCloseTo(20);
     expect(p.hora.consumo).toBeCloseTo(4);
   });
+
+  it("acumula custos, km e litros de meses diferentes antes de calcular as médias", () => {
+    const acumulado = calcular({
+      agregados: [
+        ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 300, { litros: 50 }),
+        ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 500, { litros: 50 }),
+        ag(null, "SALARIOS", 100),
+        ag(null, "SALARIOS", 200),
+      ],
+      movimentos: [mov("1", "Ônibus", "KM", 500), mov("1", "Ônibus", "KM", 300)],
+      vinculos: [],
+      colunas: padrao,
+    });
+    const p = resumoPainel(acumulado.maquinas, acumulado.rateio, padrao.length, "Ônibus");
+    expect(p.total).toBe(800);
+    expect(p.colunas[0]).toBe(800);
+    expect(p.litros).toBe(100);
+    expect(p.km.porUnidade).toBe(1);
+    expect(p.km.consumo).toBe(8);
+    expect(acumulado.rateio.total).toBe(300);
+  });
 });
 
 describe("custos por veículo no painel", () => {

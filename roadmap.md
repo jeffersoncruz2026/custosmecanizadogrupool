@@ -1,3 +1,3 @@
 # Tarefas atuais
-- [x] Fazer a tabela do Painel de Custo acompanhar as colunas da visão salva, inclusive Complemento.
-- [x] Conferir os totais no navegador e executar os testes.
+- [x] Permitir marcar vários meses no Painel de Custo e acumular todos os valores.
+- [x] Validar a seleção e os totais acumulados no navegador e nos testes.

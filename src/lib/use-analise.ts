@@ -15,7 +15,7 @@ import {
 import { useFiltros } from "./filtros";
 import { fmtCompetencia } from "./format";
 
-export function useAnalise() {
+export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const { filtros } = useFiltros();
   const { data: competencias } = useSuspenseQuery(competenciasQ);
   const { data: visoes } = useSuspenseQuery(visoesQ);
@@ -23,12 +23,17 @@ export function useAnalise() {
   const { data: custosTodos } = useSuspenseQuery(custosPorMaquinaQ);
   const { data: vinculos } = useSuspenseQuery(vinculosQ);
 
-  const competencia = competencias.find((c) => c.id === filtros.comp) ?? competencias[0] ?? null;
+  const idsAcumulados = opcoes.acumularMeses ? (filtros.comps?.split(",").filter(Boolean) ?? []) : [];
+  const competenciasSelecionadas = opcoes.acumularMeses && idsAcumulados.length > 0
+    ? competencias.filter((c) => idsAcumulados.includes(c.id))
+    : competencias.filter((c) => c.id === (filtros.comp ?? competencias[0]?.id));
+  const competencia = competenciasSelecionadas[0] ?? competencias[0] ?? null;
+  const selecionadas = competenciasSelecionadas.length > 0 ? competenciasSelecionadas : competencia ? [competencia] : [];
   const visao = visoes.find((v) => v.id === filtros.visao) ?? visoes.find((v) => v.padrao) ?? visoes[0] ?? null;
-  const compId = competencia?.id ?? null;
+  const compIds = selecionadas.map((c) => c.id);
 
-  const { data: agregadosComp } = useSuspenseQuery(agregadosQ(compId));
-  const { data: rateiosComp } = useSuspenseQuery(rateiosQ(compId));
+  const { data: agregadosComp } = useSuspenseQuery(agregadosQ(compIds));
+  const { data: rateiosComp } = useSuspenseQuery(rateiosQ(compIds));
 
   const coligada = filtros.col ?? null;
   const unidade: Unidade | null = filtros.un === "HORA" || filtros.un === "KM" ? filtros.un : null;
@@ -36,8 +41,9 @@ export function useAnalise() {
 
   return useMemo(() => {
     const colunas = visao?.colunas ?? [];
-    const movimentos = movimentosTodos.filter((m) => m.competencia_id === compId);
-    const custosComp = custosTodos.filter((c) => c.competencia_id === compId);
+    const ids = new Set(compIds);
+    const movimentos = movimentosTodos.filter((m) => ids.has(m.competencia_id));
+    const custosComp = custosTodos.filter((c) => ids.has(c.competencia_id));
     const agregados = coligada ? agregadosComp.filter((a) => a.coligada === coligada) : agregadosComp;
     const rateios = coligada ? rateiosComp.filter((r) => r.coligada === coligada) : rateiosComp;
     const nomes = new Map<string, string>();
@@ -55,7 +61,8 @@ export function useAnalise() {
     return {
       competencias,
       competencia,
-      rotuloCompetencia: competencia ? fmtCompetencia(competencia) : "",
+      competenciasSelecionadas: selecionadas,
+      rotuloCompetencia: selecionadas.map(fmtCompetencia).join(", "),
       visoes,
       visao,
       colunas,
@@ -78,7 +85,7 @@ export function useAnalise() {
       filtroTipo: tipo,
       filtroUnidade: unidade,
     };
-  }, [competencias, competencia, compId, visoes, visao, movimentosTodos, custosTodos, vinculos, agregadosComp, rateiosComp, coligada, tipo, unidade]);
+  }, [competencias, competencia, selecionadas, compIds, visoes, visao, movimentosTodos, custosTodos, vinculos, agregadosComp, rateiosComp, coligada, tipo, unidade]);
 }
 
 export type Analise = ReturnType<typeof useAnalise>;
