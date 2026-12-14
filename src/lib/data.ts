@@ -72,68 +72,35 @@ export const competenciasQ = queryOptions({
   },
 });
 
-export const movimentosQ = queryOptions({
-  queryKey: ["movimentos"],
-  queryFn: () =>
-    buscarTudo<MovimentoDb>((de, ate) =>
-      supabase.from("maquinas_movimento").select("*").order("id").range(de, ate) as unknown as PromiseLike<
-        Resposta<MovimentoDb>
-      >,
-    ),
-});
+export type CustoEvolucao = Pick<CustoPorMaquina, "competencia_id" | "codigo" | "coligada" | "valor" | "litros">;
+export type AnaliseMes = {
+  agregados: AgregadoDb[];
+  rateios: Rateio[];
+  custos: CustoPorMaquina[];
+  movimentos: MovimentoDb[];
+};
+export type Evolucao = { custos: CustoEvolucao[]; movimentos: MovimentoDb[] };
 
-export const custosPorMaquinaQ = queryOptions({
-  queryKey: ["custos-por-maquina"],
-  queryFn: () =>
-    buscarTudo<CustoPorMaquina>((de, ate) =>
-      supabase
-        .from("v_custos_por_maquina")
-        .select("*")
-        .order("competencia_id")
-        .order("codigo")
-        .order("coligada")
-        .range(de, ate) as unknown as PromiseLike<Resposta<CustoPorMaquina>>,
-    ),
-});
-
-export const agregadosQ = (competenciaIds: string[]) =>
+/** Tudo o que as telas precisam de um mês, numa única consulta (fica guardado por mês). */
+export const analiseMesQ = (competenciaId: string) =>
   queryOptions({
-    queryKey: ["agregados", competenciaIds],
-    queryFn: () =>
-      competenciaIds.length === 0
-        ? Promise.resolve<AgregadoDb[]>([])
-        : buscarTudo<AgregadoDb>((de, ate) =>
-            supabase
-              .from("v_custos_agregados")
-              .select("*")
-              .in("competencia_id", competenciaIds)
-              .order("competencia_id")
-              .order("codigo")
-              .order("descricao_contabil")
-              .order("coligada")
-              .order("excluir_calculo")
-              .order("complemento")
-              .range(de, ate) as unknown as PromiseLike<Resposta<AgregadoDb>>,
-          ),
+    queryKey: ["analise-mes", competenciaId],
+    queryFn: async (): Promise<AnaliseMes> => {
+      const { data, error } = await supabase.rpc("ler_analise", { p_competencia: competenciaId });
+      if (error) throw new Error(error.message);
+      return data as unknown as AnaliseMes;
+    },
   });
 
-export const rateiosQ = (competenciaIds: string[]) =>
-  queryOptions({
-    queryKey: ["rateios", competenciaIds],
-    queryFn: () =>
-      competenciaIds.length === 0
-        ? Promise.resolve<Rateio[]>([])
-        : buscarTudo<Rateio>((de, ate) =>
-            supabase
-              .from("v_rateios")
-              .select("*")
-              .in("competencia_id", competenciaIds)
-              .order("competencia_id")
-              .order("nomecusto")
-              .order("coligada")
-              .range(de, ate) as unknown as PromiseLike<Resposta<Rateio>>,
-          ),
-  });
+/** Custo por máquina e km/horas de todos os meses, só para os gráficos de evolução. */
+export const evolucaoQ = queryOptions({
+  queryKey: ["evolucao"],
+  queryFn: async (): Promise<Evolucao> => {
+    const { data, error } = await supabase.rpc("ler_evolucao");
+    if (error) throw new Error(error.message);
+    return data as unknown as Evolucao;
+  },
+});
 
 export const descricoesQ = queryOptions({
   queryKey: ["descricoes"],

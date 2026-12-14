@@ -1,6 +1,6 @@
 // Evolução mensal: custo total e R$/unidade de cada competência, com horas e km separados.
 import { calcular, porUnidade, type MaquinaLinha, type Vinculo } from "./calc";
-import type { Competencia, CustoPorMaquina, MovimentoDb } from "./data";
+import type { Competencia, CustoEvolucao, MovimentoDb } from "./data";
 import { fmtCompetencia } from "./format";
 
 export type PontoEvolucao = {
@@ -13,7 +13,7 @@ export type PontoEvolucao = {
 
 export function evolucaoMensal(entrada: {
   competencias: Competencia[];
-  custos: CustoPorMaquina[];
+  custos: CustoEvolucao[];
   movimentos: MovimentoDb[];
   vinculos: Vinculo[];
   coligada: string | null;

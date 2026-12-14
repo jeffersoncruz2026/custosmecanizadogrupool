@@ -33,7 +33,7 @@ use the editor.
 
 - Calculation rules live as pure functions in `src/lib/calc.ts` and `src/lib/parse.ts`, tested in `src/test/calc.test.ts`; pages never recompute costs. Why: one place for the business rules.
 - Pages read data through `src/lib/data.ts` query options and `useAnalise()` (`src/lib/use-analise.ts`), using the browser Supabase client under RLS. Why: no server functions are needed.
-- Cost lines are read through the aggregated database views (`v_custos_agregados`, `v_custos_por_maquina`, `v_rateios`), fetched page by page with `buscarTudo`. Why: a month has thousands of lines and the API returns at most 1,000 rows per request.
+- Month data is read with one request per month through the `ler_analise(competência)` database function (`analiseMesQ`), which wraps the aggregated views (`v_custos_agregados`, `v_custos_por_maquina`, `v_rateios`) and returns one JSON; all-month history comes from `ler_evolucao()` (`evolucaoQ`) with non-blocking `useQuery`. Why: paging the views re-ran the aggregation per 1,000-row page and made loading slow. Other large lists still page with `buscarTudo`.
 - Global filters (competência, visão, coligada, tipo, unidade) live in the URL search of the pathless layout `src/routes/_painel/route.tsx`, read with `useFiltros()`. Why: they follow the user between pages.
 - The app has no sign-in; RLS policies allow `anon`. Why: the owner asked for it. Do not add auth gates.
 - `xlsx` is installed from the SheetJS CDN tarball, not the npm registry. Why: the registry copy is outdated.

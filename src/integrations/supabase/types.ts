@@ -372,6 +372,8 @@ export type Database = {
     }
     Functions: {
       definir_visao_padrao: { Args: { p_id: string }; Returns: undefined }
+      ler_analise: { Args: { p_competencia: string }; Returns: Json }
+      ler_evolucao: { Args: Record<PropertyKey, never>; Returns: Json }
       normalizar_complemento: { Args: { c: string }; Returns: string }
       salvar_visao: {
         Args: { p_colunas: Json; p_id: string; p_nome: string }

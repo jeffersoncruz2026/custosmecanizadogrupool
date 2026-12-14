@@ -1,27 +1,18 @@
 // Junta dados e filtros no resultado que as páginas de análise mostram.
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useSuspenseQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { calcular, type Unidade } from "./calc";
-import {
-  agregadosQ,
-  competenciasQ,
-  custosPorMaquinaQ,
-  movimentosQ,
-  rateiosQ,
-  vinculosQ,
-  visoesQ,
-} from "./data";
+import { analiseMesQ, competenciasQ, vinculosQ, visoesQ } from "./data";
 import { useFiltros } from "./filtros";
 import { fmtCompetencia } from "./format";
 
 export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const { filtros } = useFiltros();
-  const { data: competencias } = useSuspenseQuery(competenciasQ);
-  const { data: visoes } = useSuspenseQuery(visoesQ);
-  const { data: movimentosTodos } = useSuspenseQuery(movimentosQ);
-  const { data: custosTodos } = useSuspenseQuery(custosPorMaquinaQ);
-  const { data: vinculos } = useSuspenseQuery(vinculosQ);
+  // As três leituras pequenas saem juntas, não uma depois da outra.
+  const [{ data: competencias }, { data: visoes }, { data: vinculos }] = useSuspenseQueries({
+    queries: [competenciasQ, visoesQ, vinculosQ],
+  });
 
   const idsAcumulados = opcoes.acumularMeses ? (filtros.comps?.split(",").filter(Boolean) ?? []) : [];
   const competenciasSelecionadas = opcoes.acumularMeses && idsAcumulados.length > 0
@@ -32,8 +23,10 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const visao = visoes.find((v) => v.id === filtros.visao) ?? visoes.find((v) => v.padrao) ?? visoes[0] ?? null;
   const compIds = selecionadas.map((c) => c.id);
 
-  const { data: agregadosComp } = useSuspenseQuery(agregadosQ(compIds));
-  const { data: rateiosComp } = useSuspenseQuery(rateiosQ(compIds));
+  // Uma consulta por mês marcado, em paralelo; mês já visto não é buscado de novo.
+  const meses = useSuspenseQueries({ queries: compIds.map((id) => analiseMesQ(id)) });
+  const chaveMeses = compIds.join(",");
+  const versaoMeses = meses.map((m) => m.dataUpdatedAt).join(",");
 
   const coligada = filtros.col ?? null;
   const unidade: Unidade | null = filtros.un === "HORA" || filtros.un === "KM" ? filtros.un : null;
@@ -41,9 +34,10 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
 
   return useMemo(() => {
     const colunas = visao?.colunas ?? [];
-    const ids = new Set(compIds);
-    const movimentos = movimentosTodos.filter((m) => ids.has(m.competencia_id));
-    const custosComp = custosTodos.filter((c) => ids.has(c.competencia_id));
+    const agregadosComp = meses.flatMap((m) => m.data.agregados);
+    const rateiosComp = meses.flatMap((m) => m.data.rateios);
+    const custosComp = meses.flatMap((m) => m.data.custos);
+    const movimentos = meses.flatMap((m) => m.data.movimentos);
     const agregados = coligada ? agregadosComp.filter((a) => a.coligada === coligada) : agregadosComp;
     const rateios = coligada ? rateiosComp.filter((r) => r.coligada === coligada) : rateiosComp;
     const nomes = new Map<string, string>();
@@ -76,8 +70,6 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       rateios,
       custosComp: coligada ? custosComp.filter((c) => c.coligada === coligada) : custosComp,
       movimentos,
-      movimentosTodos,
-      custosTodos,
       vinculos,
       coligadas,
       tipos,
@@ -85,7 +77,9 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       filtroTipo: tipo,
       filtroUnidade: unidade,
     };
-  }, [competencias, competencia, selecionadas, compIds, visoes, visao, movimentosTodos, custosTodos, vinculos, agregadosComp, rateiosComp, coligada, tipo, unidade]);
+    // `meses` e `selecionadas` mudam de referência a cada render; as chaves abaixo dizem quando o conteúdo mudou.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [competencias, competencia, visoes, visao, vinculos, chaveMeses, versaoMeses, coligada, tipo, unidade]);
 }
 
 export type Analise = ReturnType<typeof useAnalise>;

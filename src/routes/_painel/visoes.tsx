@@ -221,7 +221,7 @@ function Editor({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: contasComplementoQ.queryKey }),
         queryClient.invalidateQueries({ queryKey: complementosQ.queryKey }),
-        queryClient.invalidateQueries({ queryKey: ["agregados"] }),
+        queryClient.invalidateQueries({ queryKey: ["analise-mes"] }),
       ]);
       const filhos = (queryClient.getQueryData(complementosQ.queryKey) ?? [])
         .filter((c) => c.descricao_contabil === desc)
@@ -244,7 +244,7 @@ function Editor({
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: contasComplementoQ.queryKey }),
         queryClient.invalidateQueries({ queryKey: complementosQ.queryKey }),
-        queryClient.invalidateQueries({ queryKey: ["agregados"] }),
+        queryClient.invalidateQueries({ queryKey: ["analise-mes"] }),
       ]);
       // A conta inteira volta para a primeira coluna que tinha um dos complementos.
       setColunas((cs) => {

@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import {
   Bar,
@@ -17,6 +18,7 @@ import {
 
 import { BarraFiltros, COR_MANUTENCAO, Cabecalho, Indicador, Painel, SemDados, corSerie } from "@/components/analise";
 import { MANUTENCAO, porTipo, porUnidade, totalizar, type MaquinaLinha } from "@/lib/calc";
+import { evolucaoQ } from "@/lib/data";
 import { evolucaoMensal } from "@/lib/evolucao";
 import { fmtBRL, fmtBRLCompacto, fmtNum, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
@@ -39,6 +41,8 @@ const dica = { formatter: (v: number | string) => fmtBRL(Number(v)), contentStyl
 
 function Dashboard() {
   const a = useAnalise();
+  // O histórico de todos os meses chega depois, sem segurar o resto da tela.
+  const { data: serie } = useQuery(evolucaoQ);
   if (!a.competencia) {
     return (
       <>
@@ -73,8 +77,8 @@ function Dashboard() {
 
   const evolucao = evolucaoMensal({
     competencias: a.competencias,
-    custos: a.custosTodos,
-    movimentos: a.movimentosTodos,
+    custos: serie?.custos ?? [],
+    movimentos: serie?.movimentos ?? [],
     vinculos: a.vinculos,
     coligada: a.filtroColigada,
     filtro: (m) => (!a.filtroTipo || m.tipo === a.filtroTipo) && (!a.filtroUnidade || m.unidade === a.filtroUnidade),
@@ -144,7 +148,7 @@ function Dashboard() {
         <Ranking titulo="Top 10 por R$/km" linhas={top(kms, (l) => l.porUnidade)} valor={(l) => l.porUnidade ?? 0} texto={(l) => `${fmtBRL(l.porUnidade)}/km`} />
       </div>
 
-      {evolucao.length > 1 && (
+      {serie && evolucao.length > 1 && (
         <Painel titulo="Evolução mensal" descricao="Custo Total e R$/unidade, com horas e km separados" className="mt-6">
           <div className="h-80">
             <ResponsiveContainer width="100%" height="100%">

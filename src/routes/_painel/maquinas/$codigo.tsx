@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -7,7 +7,7 @@ import { BarraFiltros, COR_MANUTENCAO, Cabecalho, Indicador, Painel, corSerie } 
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MANUTENCAO, colunaDoItem, mapaColunas, normalizarComplemento } from "@/lib/calc";
-import { contasComplementoQ, lancamentosQ, type Lancamento } from "@/lib/data";
+import { contasComplementoQ, evolucaoQ, lancamentosQ, type Lancamento } from "@/lib/data";
 import { evolucaoMensal } from "@/lib/evolucao";
 import { fmtBRL, fmtBRLCompacto, fmtData, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
@@ -35,6 +35,8 @@ function Detalhe() {
   const codigos = [codigo, ...a.vinculos.filter((v) => v.codigo_km === codigo).map((v) => v.codigo_custo)];
   const { data: lancamentosTodos } = useSuspenseQuery(lancamentosQ(a.competencia?.id ?? null, codigos));
   const { data: contasSeparadas } = useSuspenseQuery(contasComplementoQ);
+  // O histórico de todos os meses chega depois, sem segurar o resto da tela.
+  const { data: serie } = useQuery(evolucaoQ);
   const lancamentos = a.filtroColigada ? lancamentosTodos.filter((l) => l.coligada === a.filtroColigada) : lancamentosTodos;
 
   const voltar = (
@@ -76,8 +78,8 @@ function Detalhe() {
 
   const historico = evolucaoMensal({
     competencias: a.competencias,
-    custos: a.custosTodos,
-    movimentos: a.movimentosTodos,
+    custos: serie?.custos ?? [],
+    movimentos: serie?.movimentos ?? [],
     vinculos: a.vinculos,
     coligada: a.filtroColigada,
     filtro: (m) => m.codigo === codigo,
