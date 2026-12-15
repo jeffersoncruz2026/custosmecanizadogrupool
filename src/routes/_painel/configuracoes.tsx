@@ -20,11 +20,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { protegerAdministracao } from "@/lib/administrador";
 import type { Unidade } from "@/lib/calc";
 import { competenciasQ, mapaQ, vinculosQ, type Competencia } from "@/lib/data";
 import { fmtCompetencia } from "@/lib/format";
 
 export const Route = createFileRoute("/_painel/configuracoes")({
+  beforeLoad: protegerAdministracao,
   component: Configuracoes,
   head: () => ({
     meta: [

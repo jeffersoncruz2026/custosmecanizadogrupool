@@ -41,3 +41,4 @@ use the editor.
 
 - Vehicle cost tables render the selected view columns from `MaquinaLinha.colunas` and its maintenance remainder; never reclassify accounting descriptions in the table. Why: saved account/complement changes must match dashboard cards and table totals.
 - The semi-trailer cost allocation is computed in the database by `ler_rateio_reboque(competências, coligada)` (read with `rateioReboqueQ`); `detalharVeiculos` only attaches its result to the rows and never recomputes the rate. Why: the owner wants the same values on every screen.
+- `/administrador`, `/semirreboques`, `/conciliacao`, `/importar` and `/configuracoes` use `protegerAdministracao`; the layout shows their menu only when `ehAmbienteEditor` recognizes localhost or a Lovable preview host. Why: the owner wants these tools absent from the published app; host classification is not user authorization.

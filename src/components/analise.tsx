@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ambienteEditorAtual } from "@/lib/ambiente";
 import { useFiltros } from "@/lib/filtros";
 import { fmtCompetencia } from "@/lib/format";
 import type { Analise } from "@/lib/use-analise";
@@ -129,9 +130,11 @@ export function SemDados() {
       <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
         Importe as planilhas de CUSTOS e de KM RODADO/HORAS do mês para começar a análise.
       </p>
-      <Button asChild className="mt-5">
-        <Link to="/importar">Importar planilhas</Link>
-      </Button>
+      {ambienteEditorAtual() && (
+        <Button asChild className="mt-5">
+          <Link to="/importar">Importar planilhas</Link>
+        </Button>
+      )}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { protegerAdministracao } from "@/lib/administrador";
 import { patrimoniosQ, rateioReboqueQ, type Patrimonio } from "@/lib/data";
 import { useFiltros } from "@/lib/filtros";
 import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
@@ -19,6 +20,7 @@ import { useAnalise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_painel/semirreboques")({
+  beforeLoad: protegerAdministracao,
   component: Semirreboques,
   head: () => ({
     meta: [

@@ -9,10 +9,12 @@ import {
   Upload,
   Columns3,
   PanelsTopLeft,
+  ShieldCheck,
 } from "lucide-react";
 import { Suspense } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { ambienteEditorAtual } from "@/lib/ambiente";
 import { filtrosSchema } from "@/lib/filtros";
 
 export const Route = createFileRoute("/_painel")({
@@ -27,6 +29,9 @@ const MENU = [
   { to: "/maquinas", rotulo: "Máquinas", icone: LayoutList },
   { to: "/painel", rotulo: "Painel de Custo", icone: PanelsTopLeft },
   { to: "/visoes", rotulo: "Configuração da visão", icone: Columns3 },
+] as const;
+
+const MENU_ADMINISTRADOR = [
   { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },
@@ -35,6 +40,7 @@ const MENU = [
 
 function Layout() {
   const filtros = Route.useSearch();
+  const editor = ambienteEditorAtual();
 
   // Só os filtros globais acompanham a troca de página.
   const manter = {
@@ -73,6 +79,37 @@ function Layout() {
               {item.rotulo}
             </Link>
           ))}
+          {editor && (
+            <div className="flex shrink-0 items-center gap-1 lg:mt-4 lg:block lg:border-t lg:border-sidebar-foreground/15 lg:pt-3">
+              <Link
+                to="/administrador"
+                search={manter}
+                className="flex shrink-0 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                activeProps={{
+                  className: "bg-sidebar-accent text-sidebar-accent-foreground border-l-2 border-sidebar-primary",
+                }}
+              >
+                <ShieldCheck className="size-4" />
+                Administrador
+              </Link>
+              <div className="flex gap-1 lg:mt-1 lg:flex-col">
+                {MENU_ADMINISTRADOR.map((item) => (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    search={manter}
+                    className="flex shrink-0 items-center gap-3 rounded-md px-3 py-2 text-xs text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground lg:pl-8"
+                    activeProps={{
+                      className: "bg-sidebar-accent text-sidebar-accent-foreground font-medium border-l-2 border-sidebar-primary",
+                    }}
+                  >
+                    <item.icone className="size-4 lg:hidden" />
+                    {item.rotulo}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
         </nav>
       </aside>
 

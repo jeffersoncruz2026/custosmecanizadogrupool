@@ -21,12 +21,14 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
+import { protegerAdministracao } from "@/lib/administrador";
 import { competenciasQ, mapaQ } from "@/lib/data";
 import { MESES, fmtBRL, fmtNum } from "@/lib/format";
 import { parseCustos, parseKm, type PreviaCustos, type PreviaKm } from "@/lib/parse";
 import { lerPlanilha } from "@/lib/planilha";
 
 export const Route = createFileRoute("/_painel/importar")({
+  beforeLoad: protegerAdministracao,
   component: Importar,
   head: () => ({
     meta: [

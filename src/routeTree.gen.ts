@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PainelRouteRouteImport } from './routes/_painel/route'
+import { Route as PainelAdministradorRouteImport } from './routes/_painel/administrador'
 import { Route as PainelConciliacaoRouteImport } from './routes/_painel/conciliacao'
 import { Route as PainelConfiguracoesRouteImport } from './routes/_painel/configuracoes'
 import { Route as PainelDashboardRouteImport } from './routes/_painel/dashboard'
@@ -29,6 +30,11 @@ const IndexRoute = IndexRouteImport.update({
 const PainelRouteRoute = PainelRouteRouteImport.update({
   id: '/_painel',
   getParentRoute: () => rootRouteImport,
+} as any)
+const PainelAdministradorRoute = PainelAdministradorRouteImport.update({
+  id: '/administrador',
+  path: '/administrador',
+  getParentRoute: () => PainelRouteRoute,
 } as any)
 const PainelConciliacaoRoute = PainelConciliacaoRouteImport.update({
   id: '/conciliacao',
@@ -78,6 +84,7 @@ const PainelMaquinasCodigoRoute = PainelMaquinasCodigoRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/administrador': typeof PainelAdministradorRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
@@ -90,6 +97,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/administrador': typeof PainelAdministradorRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_painel': typeof PainelRouteRouteWithChildren
+  '/_painel/administrador': typeof PainelAdministradorRoute
   '/_painel/conciliacao': typeof PainelConciliacaoRoute
   '/_painel/configuracoes': typeof PainelConfiguracoesRoute
   '/_painel/dashboard': typeof PainelDashboardRoute
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/administrador'
     | '/conciliacao'
     | '/configuracoes'
     | '/dashboard'
@@ -130,6 +140,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/administrador'
     | '/conciliacao'
     | '/configuracoes'
     | '/dashboard'
@@ -143,6 +154,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_painel'
+    | '/_painel/administrador'
     | '/_painel/conciliacao'
     | '/_painel/configuracoes'
     | '/_painel/dashboard'
@@ -174,6 +186,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof PainelRouteRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_painel/administrador': {
+      id: '/_painel/administrador'
+      path: '/administrador'
+      fullPath: '/administrador'
+      preLoaderRoute: typeof PainelAdministradorRouteImport
+      parentRoute: typeof PainelRouteRoute
     }
     '/_painel/conciliacao': {
       id: '/_painel/conciliacao'
@@ -242,6 +261,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface PainelRouteRouteChildren {
+  PainelAdministradorRoute: typeof PainelAdministradorRoute
   PainelConciliacaoRoute: typeof PainelConciliacaoRoute
   PainelConfiguracoesRoute: typeof PainelConfiguracoesRoute
   PainelDashboardRoute: typeof PainelDashboardRoute
@@ -254,6 +274,7 @@ interface PainelRouteRouteChildren {
 }
 
 const PainelRouteRouteChildren: PainelRouteRouteChildren = {
+  PainelAdministradorRoute: PainelAdministradorRoute,
   PainelConciliacaoRoute: PainelConciliacaoRoute,
   PainelConfiguracoesRoute: PainelConfiguracoesRoute,
   PainelDashboardRoute: PainelDashboardRoute,

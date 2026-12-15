@@ -13,11 +13,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
+import { protegerAdministracao } from "@/lib/administrador";
 import type { MaquinaLinha } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
 
 export const Route = createFileRoute("/_painel/conciliacao")({
+  beforeLoad: protegerAdministracao,
   component: Conciliacao,
   head: () => ({
     meta: [
