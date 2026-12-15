@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 
-import { MANUTENCAO, totalizarVeiculos, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
+import { MANUTENCAO, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 
 const dinheiro = (valor: number | null) => (valor == null || valor === 0 ? "—" : fmtBRL(valor));
 const porUnidade = (valor: number | null, unidade: VeiculoDetalhado["unidade"]) =>
   valor == null ? "—" : `${fmtBRL(valor)}/${rotuloUnidade(unidade)}`;
+const porKm = (valor: number | null) => (valor == null ? "—" : `${fmtBRL(valor)}/km`);
 
 const CABECALHOS = [
   "M",
@@ -16,14 +17,22 @@ const CABECALHOS = [
   MANUTENCAO,
   "Custo combustível + manutenção",
   "Custo km (ou R$/h)",
-  "Custo total (c/ salário e deprec.)",
+  "Custo total",
+  "Custo Reboque (R$)",
+  "Custo Semi Reboque / km",
+  "Custo Total km + Semi Reboque",
   "Unid.",
-  "Custo reboque",
-  "Custo sem reboque /km",
-  "Custo total km + semirreboque",
 ];
 
-export function CustosVeiculos({ linhas, colunas }: { linhas: VeiculoDetalhado[]; colunas: string[] }) {
+export function CustosVeiculos({
+  linhas,
+  colunas,
+  rateio,
+}: {
+  linhas: VeiculoDetalhado[];
+  colunas: string[];
+  rateio?: RateioReboque | null | undefined;
+}) {
   const cabecalhos = [...CABECALHOS.slice(0, 2), ...colunas, ...CABECALHOS.slice(2)];
   const ordenadas = [...linhas].sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
   const totais = (["KM", "HORA", null] as const)
@@ -38,7 +47,7 @@ export function CustosVeiculos({ linhas, colunas }: { linhas: VeiculoDetalhado[]
           <p className="mt-0.5 text-xs text-muted-foreground">Custos conforme as colunas da visão salva e os filtros selecionados no painel.</p>
         </div>
         <p className="max-w-xl text-[11px] text-muted-foreground">
-          Reboques são associados pelos vínculos manuais. Os totais de km e horas ficam separados.
+          O custo dos semirreboques é rateado pelo km dos cavalos, sem somar ao custo total. Os totais de km e horas ficam separados.
         </p>
       </div>
 
@@ -61,7 +70,7 @@ export function CustosVeiculos({ linhas, colunas }: { linhas: VeiculoDetalhado[]
           </thead>
           <tbody>
             {totais.map((g) => (
-              <LinhaTotal key={g.unidade ?? "sem-movimento"} unidade={g.unidade} total={g.total} colunas={colunas} />
+              <LinhaTotal key={g.unidade ?? "sem-movimento"} unidade={g.unidade} total={g.total} colunas={colunas} taxa={rateio?.taxa ?? null} />
             ))}
             {ordenadas.map((l) => (
               <tr key={l.codigo} className="border-t border-border transition-colors even:bg-muted/30 hover:bg-accent/60">
@@ -85,11 +94,11 @@ export function CustosVeiculos({ linhas, colunas }: { linhas: VeiculoDetalhado[]
                 <Numero valor={dinheiro(l.custoManutencao)} />
                 <Numero valor={dinheiro(l.combustivelManutencao)} />
                 <Numero valor={porUnidade(l.porUnidade, l.unidade)} />
-                                <Numero valor={dinheiro(l.total)} forte />
+                <Numero valor={dinheiro(l.total)} forte />
+                <Numero valor={l.reboque == null ? "—" : fmtBRL(l.reboque)} />
+                <Numero valor={porKm(l.reboquePorKm)} />
+                <Numero valor={porKm(l.totalComReboquePorKm)} />
                 <td className="px-2 py-1.5 text-center whitespace-nowrap">{rotuloUnidade(l.unidade)}</td>
-                <Numero valor={dinheiro(l.reboque)} />
-                <Numero valor={porUnidade(l.semReboquePorUnidade, l.unidade)} />
-                <Numero valor={porUnidade(l.porUnidade, l.unidade)} />
               </tr>
             ))}
             {ordenadas.length === 0 && (
@@ -110,7 +119,17 @@ function Numero({ valor, forte = false }: { valor: string; forte?: boolean }) {
   return <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${forte ? "font-semibold" : ""}`}>{valor}</td>;
 }
 
-function LinhaTotal({ unidade, total, colunas }: { unidade: VeiculoDetalhado["unidade"]; total: TotaisVeiculo; colunas: string[] }) {
+function LinhaTotal({
+  unidade,
+  total,
+  colunas,
+  taxa,
+}: {
+  unidade: VeiculoDetalhado["unidade"];
+  total: TotaisVeiculo;
+  colunas: string[];
+  taxa: number | null;
+}) {
   const rotulo = unidade === "KM" ? "TOTAL — KM" : unidade === "HORA" ? "TOTAL — HORAS" : "TOTAL — SEM KM/HORAS";
   return (
     <tr className="bg-secondary font-semibold text-secondary-foreground">
@@ -124,10 +143,10 @@ function LinhaTotal({ unidade, total, colunas }: { unidade: VeiculoDetalhado["un
       <Numero valor={dinheiro(total.combustivelManutencao)} />
       <Numero valor={porUnidade(total.porUnidade, unidade)} />
       <Numero valor={dinheiro(total.total)} />
+      <Numero valor={unidade === "KM" && taxa != null ? fmtBRL(total.reboque) : "—"} />
+      <Numero valor={unidade === "KM" ? porKm(taxa) : "—"} />
+      <Numero valor={porKm(total.totalComReboquePorKm)} />
       <td className="px-2 py-1.5 text-center">{rotuloUnidade(unidade)}</td>
-      <Numero valor={dinheiro(total.reboque)} />
-      <Numero valor={porUnidade(total.semReboquePorUnidade, unidade)} />
-      <Numero valor={porUnidade(total.porUnidade, unidade)} />
     </tr>
   );
 }

@@ -313,15 +313,25 @@ export function resumoPainel(
   };
 }
 
+/** Rateio dos semirreboques já calculado no banco (função ler_rateio_reboque). */
+export type RateioReboque = {
+  /** R$ de semirreboque por km rodado dos cavalos; 0 quando os cavalos não têm km. */
+  taxa: number;
+  cavalos: { codigo: string; custo_reboque: number }[];
+};
+
 export type VeiculoDetalhado = MaquinaLinha & {
   combustivel: number;
   custoManutencao: number;
   combustivelManutencao: number;
   depreciacao: number;
   salarios: number;
-  reboque: number;
-  semReboque: number;
-  semReboquePorUnidade: number | null;
+  /** Parte do custo dos semirreboques que cabe ao cavalo; null para quem não é cavalo. */
+  reboque: number | null;
+  /** R$/km do semirreboque; só para cavalos com km. */
+  reboquePorKm: number | null;
+  /** R$/km do veículo + R$/km do semirreboque. */
+  totalComReboquePorKm: number | null;
 };
 
 const semAcento = (texto: string) =>
@@ -331,55 +341,35 @@ const semAcento = (texto: string) =>
     .toUpperCase();
 
 /**
- * Abre o custo de cada veículo nos campos da tabela do Painel. O reboque fica separado
- * das demais despesas e é associado ao veículo pelo vínculo manual, quando existir.
+ * Abre o custo de cada veículo nos campos da tabela do Painel. O custo dos semirreboques
+ * é rateado pelo km dos cavalos, sem ligar a carreta a um cavalo específico.
  */
 export function detalharVeiculos(entrada: {
   linhas: MaquinaLinha[];
-  agregados: Agregado[];
-  vinculos: Vinculo[];
   colunas: ColunaVisao[];
-  nomes?: Map<string, string>;
+  rateio?: RateioReboque | null | undefined;
 }): VeiculoDetalhado[] {
-  const { linhas, agregados, vinculos, colunas, nomes } = entrada;
-  const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
-  const codigos = new Set(linhas.map((l) => l.codigo));
-  const reboques = new Map<string, number>();
-
-  for (const a of agregados) {
-    if (a.excluir_calculo || a.codigo == null) continue;
-    const codigo = vinculo.get(a.codigo) ?? a.codigo;
-    if (!codigos.has(codigo)) continue;
-    if (semAcento(nomes?.get(a.codigo) ?? "").includes("REBOQ")) {
-      reboques.set(codigo, (reboques.get(codigo) ?? 0) + a.valor);
-    }
-  }
+  const { linhas, colunas, rateio } = entrada;
+  const cavalos = new Map((rateio?.cavalos ?? []).map((c) => [c.codigo, c.custo_reboque]));
 
   return linhas.map((linha) => {
     // Os valores já foram classificados por conta + complemento em calcular.
     // A tabela não deve reclassificar os lançamentos pela descrição original.
-    const somarColunas = (trecho: string) => colunas.reduce(
-      (soma, coluna, i) => soma + (semAcento(coluna.nome).includes(trecho) ? (linha.colunas[i] ?? 0) : 0),
-      0,
-    );
-    const c = {
-      combustivel: somarColunas("COMBUSTIV"),
-      manutencao: linha.manutencao,
-      depreciacao: somarColunas("DEPRECIAC"),
-      salarios: somarColunas("SALARI"),
-      reboque: reboques.get(linha.codigo) ?? 0,
-    };
-    const semReboque = linha.total - c.reboque;
+    const somarColunas = (trecho: string) =>
+      colunas.reduce((soma, coluna, i) => soma + (semAcento(coluna.nome).includes(trecho) ? (linha.colunas[i] ?? 0) : 0), 0);
+    const combustivel = somarColunas("COMBUSTIV");
+    const reboque = cavalos.get(linha.codigo) ?? null;
+    const comKm = reboque != null && rateio != null && linha.quantidade != null && linha.quantidade > 0;
     return {
       ...linha,
-      combustivel: c.combustivel,
-      custoManutencao: c.manutencao,
-      combustivelManutencao: c.combustivel + c.manutencao,
-      depreciacao: c.depreciacao,
-      salarios: c.salarios,
-      reboque: c.reboque,
-      semReboque,
-      semReboquePorUnidade: linha.quantidade != null && linha.quantidade > 0 ? semReboque / linha.quantidade : null,
+      combustivel,
+      custoManutencao: linha.manutencao,
+      combustivelManutencao: combustivel + linha.manutencao,
+      depreciacao: somarColunas("DEPRECIAC"),
+      salarios: somarColunas("SALARI"),
+      reboque,
+      reboquePorKm: comKm ? rateio.taxa : null,
+      totalComReboquePorKm: comKm && linha.porUnidade != null ? linha.porUnidade + rateio.taxa : null,
     };
   });
 }
@@ -390,9 +380,10 @@ export type TotaisVeiculo = Totais & {
   combustivelManutencao: number;
   depreciacao: number;
   salarios: number;
+  /** Soma da coluna Custo Reboque. */
   reboque: number;
-  semReboque: number;
-  semReboquePorUnidade: number | null;
+  /** (custo total + custo reboque) / km das linhas somadas; só quando há reboque. */
+  totalComReboquePorKm: number | null;
   consumo: number | null;
 };
 
@@ -407,8 +398,7 @@ export function totalizarVeiculos(linhas: VeiculoDetalhado[]): TotaisVeiculo {
     depreciacao: 0,
     salarios: 0,
     reboque: 0,
-    semReboque: 0,
-    semReboquePorUnidade: null as number | null,
+    totalComReboquePorKm: null as number | null,
     consumo: null as number | null,
   };
   for (const l of linhas) {
@@ -417,10 +407,9 @@ export function totalizarVeiculos(linhas: VeiculoDetalhado[]): TotaisVeiculo {
     t.combustivelManutencao += l.combustivelManutencao;
     t.depreciacao += l.depreciacao;
     t.salarios += l.salarios;
-    t.reboque += l.reboque;
-    t.semReboque += l.semReboque;
+    t.reboque += l.reboque ?? 0;
   }
-  t.semReboquePorUnidade = t.quantidade > 0 ? t.semReboque / t.quantidade : null;
+  t.totalComReboquePorKm = t.reboque > 0 && t.quantidade > 0 ? (t.total + t.reboque) / t.quantidade : null;
   const unidade = linhas[0]?.unidade ?? null;
   t.consumo =
     t.litros > 0 && t.quantidade > 0 && unidade != null ? (unidade === "KM" ? t.quantidade / t.litros : t.litros / t.quantidade) : null;

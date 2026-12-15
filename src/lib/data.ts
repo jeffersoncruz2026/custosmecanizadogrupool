@@ -1,5 +1,5 @@
 // Leitura dos dados do Lovable Cloud para as telas de análise.
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
@@ -192,5 +192,50 @@ export const complementosQ = queryOptions({
         .order("descricao_contabil")
         .order("complemento")
         .range(de, ate) as unknown as PromiseLike<Resposta<{ descricao_contabil: string; complemento: string }>>,
+    ),
+});
+
+export type SemirreboqueResumo = {
+  codigo: string;
+  nome: string | null;
+  tipo: string | null;
+  custo: number;
+  tem_custo: boolean;
+  /** Falso quando o M não aparece mais em nenhum dado importado. */
+  cadastrado: boolean;
+};
+export type RateioReboqueDb = {
+  subgrupo: string;
+  custo_semirreboques: number;
+  km_cavalos: number;
+  taxa: number;
+  nao_rateado: number;
+  semirreboques: SemirreboqueResumo[];
+  cavalos: { codigo: string; km: number; custo_reboque: number }[];
+};
+
+/** Rateio dos semirreboques pelo km dos cavalos, calculado no banco para os meses e a coligada do filtro. */
+export const rateioReboqueQ = (competenciaIds: string[], coligada: string | null) =>
+  queryOptions({
+    queryKey: ["rateio-reboque", competenciaIds, coligada],
+    queryFn: async (): Promise<RateioReboqueDb> => {
+      const { data, error } = await supabase.rpc("ler_rateio_reboque", {
+        p_competencias: competenciaIds,
+        ...(coligada ? { p_coligada: coligada } : {}),
+      });
+      if (error) throw new Error(error.message);
+      return data as unknown as RateioReboqueDb;
+    },
+    placeholderData: keepPreviousData,
+  });
+
+export type Patrimonio = { codigo: string; nome: string | null; tipo: string | null };
+
+/** Todos os M conhecidos nos dados importados. */
+export const patrimoniosQ = queryOptions({
+  queryKey: ["patrimonios"],
+  queryFn: () =>
+    buscarTudo<Patrimonio>((de, ate) =>
+      supabase.from("v_patrimonios").select("codigo, nome, tipo").order("codigo").range(de, ate) as unknown as PromiseLike<Resposta<Patrimonio>>,
     ),
 });

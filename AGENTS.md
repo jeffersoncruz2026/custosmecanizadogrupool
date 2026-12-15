@@ -40,3 +40,4 @@ use the editor.
 - A visão item for one complement of an account is stored as the text `CONTA ▸ COMPLEMENTO` (helpers `chaveItem`/`separarItem`/`colunaDoItem` in `src/lib/calc.ts`); split accounts are listed in `contas_por_complemento`, and `v_custos_agregados` fills `complemento` only for them. Why: keeps saved visões and `salvar_visao` unchanged while letting one account feed several columns.
 
 - Vehicle cost tables render the selected view columns from `MaquinaLinha.colunas` and its maintenance remainder; never reclassify accounting descriptions in the table. Why: saved account/complement changes must match dashboard cards and table totals.
+- The semi-trailer cost allocation is computed in the database by `ler_rateio_reboque(competências, coligada)` (read with `rateioReboqueQ`); `detalharVeiculos` only attaches its result to the rows and never recomputes the rate. Why: the owner wants the same values on every screen.

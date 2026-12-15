@@ -29,6 +29,13 @@
       "when": 1797275959005,
       "tag": "0003_leitura_leve_da_analise",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797342257454,
+      "tag": "0004_rateio_semirreboques",
+      "breakpoints": true
     }
   ]
 }

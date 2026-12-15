@@ -279,37 +279,17 @@ describe("custos por veículo no painel", () => {
     ag("1", "DEPRECIACOES", 100),
     ag("1", "SALARIOS E ORDENADOS", 50),
     ag("1", "SEGUROS", 100),
-    ag("99", "PECAS, ACESSORIOS E MATERIAIS", 80),
   ];
   const colunas = [...padrao, { nome: "Depreciação", itens: ["DEPRECIACOES"] }, { nome: "Salários", itens: ["SALARIOS E ORDENADOS"] }];
-  const linhas = calcular({
-    agregados,
-    movimentos: [mov("1", "Caminhão", "KM", 500)],
-    vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
-    colunas,
-  }).maquinas;
-  const detalhado = detalharVeiculos({
-    linhas,
-    colunas,
-    agregados,
-    vinculos: [{ codigo_custo: "99", codigo_km: "1" }],
-    nomes: new Map([["99", "M99 - CARRETA SEMI REBOQUE"]]),
-  })[0]!;
+  const linhas = calcular({ agregados, movimentos: [mov("1", "Caminhão", "KM", 500)], vinculos: [], colunas }).maquinas;
+  const detalhado = detalharVeiculos({ linhas, colunas })[0]!;
 
   it("separa combustível, manutenção, depreciação e salários sem perder o total", () => {
     expect(detalhado.combustivel).toBe(300);
     expect(detalhado.custoManutencao).toBe(100);
     expect(detalhado.depreciacao).toBe(100);
     expect(detalhado.salarios).toBe(50);
-    expect(detalhado.combustivel + detalhado.custoManutencao + detalhado.depreciacao + detalhado.salarios + detalhado.reboque).toBe(630);
-    expect(detalhado.total).toBe(630);
-  });
-
-  it("usa o vínculo manual para calcular os custos com e sem reboque por km", () => {
-    expect(detalhado.reboque).toBe(80);
-    expect(detalhado.semReboque).toBe(550);
-    expect(detalhado.porUnidade).toBeCloseTo(1.26);
-    expect(detalhado.semReboquePorUnidade).toBeCloseTo(1.1);
+    expect(detalhado.total).toBe(550);
   });
 
   it("totaliza os campos da tabela na mesma unidade", () => {
@@ -318,7 +298,52 @@ describe("custos por veículo no painel", () => {
     expect(t.quantidade).toBe(500);
     expect(t.litros).toBe(50);
     expect(t.consumo).toBe(10);
-    expect(t.semReboquePorUnidade).toBeCloseTo(1.1);
+  });
+});
+
+describe("rateio dos semirreboques", () => {
+  // Semirreboques custaram 300; cavalos rodaram 1.000 km (M1 = 400, M2 = 600): taxa de R$ 0,30/km.
+  const agregados = [ag("1", "SEGUROS", 800), ag("2", "SEGUROS", 600), ag("3", "SEGUROS", 500), ag("9", "SEGUROS", 300)];
+  const movimentos = [mov("1", "Cavalo Mecânico", "KM", 400), mov("2", "Cavalo Mecânico", "KM", 600), mov("3", "Ônibus", "KM", 100)];
+  const linhas = calcular({ agregados, movimentos, vinculos: [], colunas: [] }).maquinas;
+  const rateio = {
+    taxa: 0.3,
+    cavalos: [
+      { codigo: "1", custo_reboque: 120 },
+      { codigo: "2", custo_reboque: 180 },
+    ],
+  };
+  const veiculos = detalharVeiculos({ linhas, colunas: [], rateio });
+  const de = (codigo: string) => veiculos.find((v) => v.codigo === codigo)!;
+
+  it("dá a cada cavalo o custo de reboque proporcional ao km e soma a taxa ao R$/km", () => {
+    expect(de("1").reboque).toBe(120);
+    expect(de("1").reboquePorKm).toBe(0.3);
+    expect(de("1").totalComReboquePorKm).toBeCloseTo(2.3);
+    expect(de("2").reboque).toBe(180);
+    expect(de("2").totalComReboquePorKm).toBeCloseTo(1.3);
+  });
+
+  it("deixa vazias as colunas de reboque de quem não é cavalo", () => {
+    expect(de("3").reboque).toBeNull();
+    expect(de("3").reboquePorKm).toBeNull();
+    expect(de("3").totalComReboquePorKm).toBeNull();
+    expect(de("9").reboque).toBeNull();
+  });
+
+  it("na linha de total, Custo Reboque é a soma da coluna e não muda o custo total", () => {
+    const t = totalizarVeiculos(veiculos.filter((v) => v.unidade === "KM"));
+    expect(t.reboque).toBe(300);
+    expect(t.total).toBe(1900);
+  });
+
+  it("sem km nos cavalos, a taxa é 0 e nenhum R$/km de reboque aparece", () => {
+    const semKm = calcular({ agregados, movimentos: [mov("1", "Cavalo Mecânico", "KM", 0)], vinculos: [], colunas: [] }).maquinas;
+    const v = detalharVeiculos({ linhas: semKm, colunas: [], rateio: { taxa: 0, cavalos: [{ codigo: "1", custo_reboque: 0 }] } });
+    const cavalo = v.find((l) => l.codigo === "1")!;
+    expect(cavalo.reboque).toBe(0);
+    expect(cavalo.reboquePorKm).toBeNull();
+    expect(cavalo.totalComReboquePorKm).toBeNull();
   });
 });
 
@@ -376,7 +401,7 @@ describe("tabela acompanha a visão salva", () => {
     ];
     const montar = (colunas: { nome: string; itens: string[] }[]) => {
       const r = calcular({ agregados, movimentos: [mov("1", "Ônibus", "KM", 100)], vinculos: [], colunas });
-      return detalharVeiculos({ linhas: r.maquinas, agregados, vinculos: [], colunas });
+      return detalharVeiculos({ linhas: r.maquinas, colunas });
     };
     const colunas = [
       { nome: "Salários", itens: [chaveItem("RATEIO RECEBIDO", "PESSOAL")] },

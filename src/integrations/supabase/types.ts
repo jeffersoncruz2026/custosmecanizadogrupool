@@ -188,6 +188,38 @@ export type Database = {
           },
         ]
       }
+      parametros: {
+        Row: {
+          chave: string
+          valor: string
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          valor: string
+        }
+        Update: {
+          chave?: string
+          valor?: string
+        }
+        Relationships: []
+      }
+      semirreboques: {
+        Row: {
+          codigo: string
+          criado_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          criado_em?: string
+        }
+        Update: {
+          codigo?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
       vinculo_manual: {
         Row: {
           codigo_custo: string
@@ -350,6 +382,15 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      v_patrimonios: {
+        Row: {
+          codigo: string | null
+          nome: string | null
+          tipo: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       v_rateios: {
         Row: {
           coligada: string | null
@@ -374,11 +415,16 @@ export type Database = {
       definir_visao_padrao: { Args: { p_id: string }; Returns: undefined }
       ler_analise: { Args: { p_competencia: string }; Returns: Json }
       ler_evolucao: { Args: Record<PropertyKey, never>; Returns: Json }
+      ler_rateio_reboque: {
+        Args: { p_coligada?: string; p_competencias: string[] }
+        Returns: Json
+      }
       normalizar_complemento: { Args: { c: string }; Returns: string }
       salvar_visao: {
         Args: { p_colunas: Json; p_id: string; p_nome: string }
         Returns: string
       }
+      sem_acento: { Args: { t: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
