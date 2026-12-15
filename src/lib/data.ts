@@ -204,14 +204,22 @@ export type SemirreboqueResumo = {
   /** Falso quando o M não aparece mais em nenhum dado importado. */
   cadastrado: boolean;
 };
+export type CavaloResumo = {
+  codigo: string;
+  nome: string | null;
+  tipo: string | null;
+  km: number;
+  custo_reboque: number;
+  cadastrado: boolean;
+};
 export type RateioReboqueDb = {
-  subgrupo: string;
   custo_semirreboques: number;
   km_cavalos: number;
   taxa: number;
   nao_rateado: number;
   semirreboques: SemirreboqueResumo[];
-  cavalos: { codigo: string; km: number; custo_reboque: number }[];
+  /** Cavalos mecânicos marcados à mão, com o km do período. */
+  cavalos: CavaloResumo[];
 };
 
 /** Rateio dos semirreboques pelo km dos cavalos, calculado no banco para os meses e a coligada do filtro. */

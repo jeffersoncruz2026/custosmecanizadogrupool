@@ -14,6 +14,22 @@ export type Database = {
   }
   public: {
     Tables: {
+      cavalos_mecanicos: {
+        Row: {
+          codigo: string
+          criado_em: string
+        }
+        ComputedFields: never
+        Insert: {
+          codigo: string
+          criado_em?: string
+        }
+        Update: {
+          codigo?: string
+          criado_em?: string
+        }
+        Relationships: []
+      }
       competencias: {
         Row: {
           ano: number

@@ -27,7 +27,7 @@ const MENU = [
   { to: "/maquinas", rotulo: "Máquinas", icone: LayoutList },
   { to: "/painel", rotulo: "Painel de Custo", icone: PanelsTopLeft },
   { to: "/visoes", rotulo: "Configuração da visão", icone: Columns3 },
-  { to: "/semirreboques", rotulo: "Semirreboques", icone: Truck },
+  { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },
   { to: "/configuracoes", rotulo: "Configurações", icone: Settings },

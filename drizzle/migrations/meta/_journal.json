@@ -36,6 +36,13 @@
       "when": 1797342257454,
       "tag": "0004_rateio_semirreboques",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797342567683,
+      "tag": "0005_cadastro_cavalos_mecanicos",
+      "breakpoints": true
     }
   ]
 }
