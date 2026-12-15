@@ -40,26 +40,26 @@ export function CustosVeiculos({
     .filter((g) => g.total.n > 0);
 
   return (
-    <div className="border-t border-border">
-      <div className="flex flex-wrap items-end justify-between gap-2 px-3 py-3 sm:px-4">
+    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
+      <div className="flex flex-wrap items-end justify-between gap-3 p-4 sm:p-5">
         <div>
-          <h2 className="text-sm font-bold text-sidebar uppercase">Custos por veículo</h2>
+          <h2 className="text-base font-semibold text-foreground">Custos por veículo</h2>
           <p className="mt-0.5 text-xs text-muted-foreground">Custos conforme as colunas da visão salva e os filtros selecionados no painel.</p>
         </div>
-        <p className="max-w-xl text-[11px] text-muted-foreground">
+        <p className="max-w-md text-[11px] leading-relaxed text-muted-foreground">
           O custo dos semirreboques é rateado pelo km dos cavalos, sem somar ao custo total. Os totais de km e horas ficam separados.
         </p>
       </div>
 
       <div className="max-h-[42rem] overflow-auto border-t border-border">
-        <table className="w-full min-w-[108rem] border-collapse bg-card text-[11px]">
-          <thead className="sticky top-0 z-10 bg-sidebar text-sidebar-foreground">
+        <table className="w-full min-w-[108rem] border-collapse bg-card text-xs">
+          <thead className="sticky top-0 z-10 bg-secondary text-secondary-foreground">
             <tr>
               {cabecalhos.map((cabecalho, i) => (
                 <th
                   key={cabecalho}
                   scope="col"
-                  className={`h-14 border-r border-sidebar-border px-2 py-1.5 text-[10px] leading-tight font-semibold uppercase last:border-r-0 ${
+                  className={`h-14 border-r border-border px-3 py-2 text-[10px] leading-tight font-semibold uppercase last:border-r-0 ${
                     i === 1 ? "min-w-64 text-left" : i >= 2 ? "min-w-28 text-right" : "text-left"
                   }`}
                 >
@@ -79,7 +79,7 @@ export function CustosVeiculos({
                     to="/maquinas/$codigo"
                     params={{ codigo: l.codigo }}
                     search={(anterior) => anterior}
-                    className="hover:underline"
+                    className="font-semibold text-primary hover:underline"
                   >
                     {l.codigoOriginal}
                   </Link>

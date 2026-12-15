@@ -92,22 +92,23 @@ function PainelCusto() {
   ];
 
   return (
-    <section aria-label="Painel de custo" className="overflow-hidden border border-border bg-card shadow-card">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 px-3 pt-3 sm:px-4">
+    <section aria-label="Painel de custo" className="painel-custo space-y-5">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">Visão: {a.visao?.nome ?? "—"}</p>
-          <h1 className="mt-1 text-lg font-bold text-sidebar uppercase sm:text-2xl">Painel de custo – Frota, Máquinas e Implementos</h1>
+          <p className="text-[10px] font-semibold tracking-wider text-muted-foreground uppercase">Frota, máquinas e implementos</p>
+          <h1 className="mt-1 text-2xl font-semibold text-foreground sm:text-3xl">Painel de Custo</h1>
+          <p className="mt-1 text-xs text-muted-foreground">Visão: {a.visao?.nome ?? "—"}</p>
         </div>
         <Button asChild size="sm" variant="outline">
-          <Link to="/visoes" search={manter as never}>
+          <Link to="/visoes" search={manter as never} aria-label="Configurar visão">
             <Settings2 className="size-4" />
             <span className="hidden sm:inline">Configurar visão</span>
           </Link>
         </Button>
       </div>
 
-      <div className="mt-3 grid gap-px border-y border-border bg-border xl:grid-cols-[minmax(0,1fr)_15rem]">
-        <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+      <div className="rounded-xl border border-border bg-card p-3 shadow-card sm:p-4">
+        <div className="painel-custo-filtros grid grid-cols-2 gap-3 md:grid-cols-4">
           <FiltroCompetencias
             selecionadas={a.competenciasSelecionadas.map((c) => c.id)}
             opcoes={a.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
@@ -134,36 +135,39 @@ function PainelCusto() {
             aoMudar={(v) => alterar({ tipo: v === TODOS ? null : v })}
           />
         </div>
-        <div className="bg-card px-3 py-2 text-xs">
+        <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px]">
           <p className="font-semibold">
             Último mês na base: <span className="font-normal">{a.competencias[0] ? fmtCompetencia(a.competencias[0]) : "—"}</span>
           </p>
-          <p className="mt-1 text-muted-foreground">
+          <p className="text-muted-foreground">
             Em exibição: {a.rotuloCompetencia} · {a.filtroColigada ?? "Todas as coligadas"} · {categoria ?? "Todas as categorias"}
           </p>
         </div>
       </div>
 
-      <div className="overflow-x-auto">
-        <div className="grid min-w-[60rem] gap-px bg-border" style={{ gridTemplateColumns: `repeat(${cartoes.length}, minmax(0, 1fr))` }}>
+      <div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
           {cartoes.map((cartao, i) => (
-            <article key={`${cartao.nome}-${i}`} className="min-w-0 bg-card">
+            <article
+              key={`${cartao.nome}-${i}`}
+              className={cn("relative min-w-0 overflow-hidden rounded-xl border p-4 shadow-card", i === 0 ? "border-sidebar bg-sidebar text-sidebar-foreground" : "border-border bg-card text-card-foreground")}
+            >
+              {i > 0 && <span aria-hidden="true" className="absolute inset-y-4 left-0 w-0.5 rounded-full" style={{ backgroundColor: cartao.cor }} />}
               <h2
-                className="flex min-h-10 items-center justify-center px-2 py-1.5 text-center text-[10px] font-bold tracking-wide uppercase"
-                style={{ backgroundColor: cartao.cor, color: cartao.textoCabecalho }}
+                className={cn("text-[11px] font-medium", i === 0 ? "text-sidebar-foreground/80" : "text-muted-foreground")}
               >
                 {cartao.nome}
               </h2>
-              <p className="px-2 py-3 text-center font-display text-xl font-bold whitespace-nowrap tabular-nums" style={{ color: cartao.texto }}>
+              <p className="mt-2 font-display text-2xl font-semibold tracking-tight whitespace-nowrap tabular-nums">
                 {cartao.valor}
               </p>
-              <p className="border-t border-border px-2 py-1.5 text-center text-[11px] text-muted-foreground">{cartao.detalhe}</p>
+              <p className={cn("mt-2 text-[11px]", i === 0 ? "text-sidebar-foreground/70" : "text-muted-foreground")}>{cartao.detalhe}</p>
             </article>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-px border-t border-border bg-border md:grid-cols-4 2xl:grid-cols-8">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 2xl:grid-cols-8">
         <Secundario rotulo="Veículos – km/L" valor={fmtNum(r.km.consumo, 2)} detalhe="Consumo médio" />
         <Secundario rotulo="Veículos – R$/km" valor={fmtBRL(r.km.porUnidade)} detalhe="Custo por km rodado" />
         <Secundario rotulo="Máquinas – L/h" valor={fmtNum(r.hora.consumo, 2)} detalhe="Consumo médio" />
@@ -185,17 +189,17 @@ function PainelCusto() {
 
 function Secundario({ rotulo, valor, detalhe, alerta = false }: { rotulo: string; valor: string; detalhe: string; alerta?: boolean }) {
   return (
-    <article className="min-w-0 bg-card">
+    <article className={cn("min-w-0 rounded-xl border p-3", alerta ? "border-destructive/20 bg-destructive/5" : "border-border bg-card")}>
       <h2
         className={cn(
-          "px-3 py-1.5 text-center text-[10px] font-bold tracking-wide uppercase",
-          alerta ? "bg-destructive text-destructive-foreground" : "bg-secondary text-secondary-foreground",
+          "text-[11px] font-medium",
+          alerta ? "text-destructive" : "text-muted-foreground",
         )}
       >
         {rotulo}
       </h2>
-      <p className={cn("px-3 pt-2 text-center font-display text-xl font-bold whitespace-nowrap tabular-nums", alerta && "text-destructive")}>{valor}</p>
-      <p className="px-3 pt-1 pb-2 text-center text-[11px] text-muted-foreground">{detalhe}</p>
+      <p className={cn("mt-2 font-display text-xl font-semibold whitespace-nowrap tabular-nums", alerta && "text-destructive")}>{valor}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">{detalhe}</p>
     </article>
   );
 }

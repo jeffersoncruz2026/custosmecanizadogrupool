@@ -31,6 +31,8 @@ use the editor.
 
 ## Project rules
 
+- Cost-panel-specific filter styling is scoped under `.painel-custo-filtros`; shared filter components retain their default appearance elsewhere. Why: visual changes to this panel must not restyle administration screens.
+
 - Calculation rules live as pure functions in `src/lib/calc.ts` and `src/lib/parse.ts`, tested in `src/test/calc.test.ts`; pages never recompute costs. Why: one place for the business rules.
 - Pages read data through `src/lib/data.ts` query options and `useAnalise()` (`src/lib/use-analise.ts`), using the browser Supabase client under RLS. Why: no server functions are needed.
 - Month data is read with one request per month through the `ler_analise(competência)` database function (`analiseMesQ`), which wraps the aggregated views (`v_custos_agregados`, `v_custos_por_maquina`, `v_rateios`) and returns one JSON; all-month history comes from `ler_evolucao()` (`evolucaoQ`) with non-blocking `useQuery`. Why: paging the views re-ran the aggregation per 1,000-row page and made loading slow. Other large lists still page with `buscarTudo`.

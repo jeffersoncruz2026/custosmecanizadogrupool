@@ -192,3 +192,17 @@
   text-align: right;
   white-space: nowrap;
 }
+
+/* Scoped to the cost panel so the shared filters keep their existing look elsewhere. */
+.painel-custo-filtros > div,
+.painel-custo-filtros > label {
+  background: var(--muted);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.painel-custo-filtros > div > span,
+.painel-custo-filtros > label > span {
+  color: var(--muted-foreground);
+}
