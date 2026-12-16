@@ -2,17 +2,18 @@
 import { useSuspenseQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import { calcular, ordenarCategorias, type Unidade } from "./calc";
-import { analiseMesQ, categoriasQ, competenciasQ, vinculosQ, visoesQ } from "./data";
+import { calcular, ordenarCategorias, ordenarLocais, type Unidade } from "./calc";
+import { analiseMesQ, categoriasQ, competenciasQ, vinculoLocaisQ, vinculosQ, visoesQ } from "./data";
 import { useFiltros } from "./filtros";
 import { fmtCompetencia } from "./format";
 
 export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const { filtros } = useFiltros();
   // As leituras pequenas saem juntas, não uma depois da outra.
-  const [{ data: competencias }, { data: visoes }, { data: vinculos }, { data: cadastroCategorias }] = useSuspenseQueries({
-    queries: [competenciasQ, visoesQ, vinculosQ, categoriasQ],
-  });
+  const [{ data: competencias }, { data: visoes }, { data: vinculos }, { data: cadastroCategorias }, { data: cadastroLocais }] =
+    useSuspenseQueries({
+      queries: [competenciasQ, visoesQ, vinculosQ, categoriasQ, vinculoLocaisQ],
+    });
 
   const idsAcumulados = opcoes.acumularMeses ? (filtros.comps?.split(",").filter(Boolean) ?? []) : [];
   const competenciasSelecionadas = opcoes.acumularMeses && idsAcumulados.length > 0
@@ -32,6 +33,7 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const unidade: Unidade | null = filtros.un === "HORA" || filtros.un === "KM" ? filtros.un : null;
   const tipo = filtros.tipo ?? null;
   const categoria = filtros.cat ?? null;
+  const local = filtros.loc ?? null;
 
   return useMemo(() => {
     const colunas = visao?.colunas ?? [];
@@ -45,16 +47,22 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
     for (const c of custosComp) if (c.nomecusto) nomes.set(c.codigo, c.nomecusto);
 
     const categorias = new Map(Object.entries(cadastroCategorias));
-    const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias });
+    const locais = new Map(Object.entries(cadastroLocais));
+    const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias, locais });
     // Com filtro de coligada, as máquinas sem custo nela saem da lista.
     const base = coligada ? resultado.maquinas.filter((m) => m.temCusto) : resultado.maquinas;
     const linhas = base.filter(
-      (m) => (!tipo || m.tipo === tipo) && (!categoria || m.categoria === categoria) && (!unidade || m.unidade === unidade),
+      (m) =>
+        (!tipo || m.tipo === tipo) &&
+        (!categoria || m.categoria === categoria) &&
+        (!local || m.local === local) &&
+        (!unidade || m.unidade === unidade),
     );
 
     const coligadas = [...new Set(agregadosComp.map((a) => a.coligada).filter((c): c is string => !!c))].sort();
     const tipos = [...new Set(resultado.maquinas.map((m) => m.tipo))].sort((a, b) => a.localeCompare(b, "pt-BR"));
     const listaCategorias = ordenarCategorias(resultado.maquinas.map((m) => m.categoria));
+    const listaLocais = ordenarLocais(resultado.maquinas.map((m) => m.local));
     const nomesColunas = colunas.map((c) => c.nome);
 
     return {
@@ -80,14 +88,17 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       tipos,
       /** Categorias do cadastro presentes nos dados, com "Pendente classificação" por último. */
       categorias: listaCategorias,
+      /** Locais vinculados presentes nos dados, com "Sem local" por último. */
+      locais: listaLocais,
       filtroColigada: coligada,
       filtroTipo: tipo,
       filtroCategoria: categoria,
+      filtroLocal: local,
       filtroUnidade: unidade,
     };
     // `meses` e `selecionadas` mudam de referência a cada render; as chaves abaixo dizem quando o conteúdo mudou.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [competencias, competencia, visoes, visao, vinculos, cadastroCategorias, chaveMeses, versaoMeses, coligada, tipo, categoria, unidade]);
+  }, [competencias, competencia, visoes, visao, vinculos, cadastroCategorias, cadastroLocais, chaveMeses, versaoMeses, coligada, tipo, categoria, local, unidade]);
 }
 
 export type Analise = ReturnType<typeof useAnalise>;

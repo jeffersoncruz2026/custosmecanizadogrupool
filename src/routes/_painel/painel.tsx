@@ -6,7 +6,7 @@ import { Cabecalho, SemDados, corSerie } from "@/components/analise";
 import { CustosVeiculos } from "@/components/custos-veiculos";
 import { Button } from "@/components/ui/button";
 import { FiltroCompetencias, FiltroPainel, TODOS } from "@/components/filtros-painel";
-import { MANUTENCAO, detalharVeiculos, resumoPainel } from "@/lib/calc";
+import { MANUTENCAO, detalharVeiculos, filtrarCategoriaLocal, resumoPainel } from "@/lib/calc";
 import { rateioReboqueQ } from "@/lib/data";
 import { useFiltros } from "@/lib/filtros";
 import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
@@ -49,22 +49,23 @@ function PainelCusto() {
   }
 
   const categoria = a.filtroCategoria && a.categorias.includes(a.filtroCategoria) ? a.filtroCategoria : null;
-  const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria);
-  // A tabela segue só os filtros visíveis no painel (coligada e categoria).
-  const linhasCategoria = categoria ? a.todas.filter((l) => l.categoria === categoria) : a.todas;
-  const veiculos = detalharVeiculos({ linhas: linhasCategoria, colunas: a.colunas, rateio: rateioReboque });
+  const local = a.filtroLocal && a.locais.includes(a.filtroLocal) ? a.filtroLocal : null;
+  const filtroRotulo = [categoria, local].filter(Boolean).join(" · ");
+  const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria, local);
+  // A tabela segue só os filtros visíveis no painel (coligada, categoria e local).
+  const veiculos = detalharVeiculos({ linhas: filtrarCategoriaLocal(a.todas, categoria, local), colunas: a.colunas, rateio: rateioReboque });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
 
   const cartoes = [
     {
-      nome: categoria ? `Custo total — ${categoria}` : "Custo total do período",
+      nome: filtroRotulo ? `Custo total — ${filtroRotulo}` : "Custo total do período",
       valor: fmtBRL(r.total),
       cor: "var(--sidebar)",
       texto: "var(--sidebar)",
       textoCabecalho: "var(--sidebar-foreground)",
-      detalhe: categoria
-        ? `${fmtNum(r.maquinas)} máquinas na categoria`
+      detalhe: filtroRotulo
+        ? `${fmtNum(r.maquinas)} máquinas no filtro`
         : `${a.competenciasSelecionadas.length > 1 ? `${a.competenciasSelecionadas.length} meses acumulados · ` : ""}Máquinas + rateio`,
     },
     ...a.colunas.map((coluna, i) => ({
@@ -110,7 +111,7 @@ function PainelCusto() {
       </div>
 
       <div className="rounded-xl border border-border bg-card p-3 shadow-card sm:p-4">
-        <div className="painel-custo-filtros grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div className="painel-custo-filtros grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
           <FiltroCompetencias
             selecionadas={a.competenciasSelecionadas.map((c) => c.id)}
             opcoes={a.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
@@ -136,13 +137,20 @@ function PainelCusto() {
             opcoes={a.categorias.map((c) => ({ valor: c, rotulo: c }))}
             aoMudar={(v) => alterar({ cat: v === TODOS ? null : v })}
           />
+          <FiltroPainel
+            rotulo="Local"
+            todos="Todos"
+            valor={local ?? TODOS}
+            opcoes={a.locais.map((l) => ({ valor: l, rotulo: l }))}
+            aoMudar={(v) => alterar({ loc: v === TODOS ? null : v })}
+          />
         </div>
         <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px]">
           <p className="font-semibold">
             Último mês na base: <span className="font-normal">{a.competencias[0] ? fmtCompetencia(a.competencias[0]) : "—"}</span>
           </p>
           <p className="text-muted-foreground">
-            Em exibição: {a.rotuloCompetencia} · {a.filtroColigada ?? "Todas as coligadas"} · {categoria ?? "Todas as categorias"}
+            Em exibição: {a.rotuloCompetencia} · {a.filtroColigada ?? "Todas as coligadas"} · {categoria ?? "Todas as categorias"} · {local ?? "Todos os locais"}
           </p>
         </div>
       </div>
@@ -176,11 +184,11 @@ function PainelCusto() {
         <Secundario rotulo="Máquinas – R$/h" valor={fmtBRL(r.hora.porUnidade)} detalhe="Custo por hora" />
         <Secundario rotulo="Acima da média" valor={fmtNum(r.acima)} detalhe="Mais de 1,5x a média do tipo" alerta={r.acima > 0} />
         <Secundario rotulo="Sem uso c/ custo" valor={fmtNum(r.semUso)} detalhe="Com custo e sem km ou horas" alerta={r.semUso > 0} />
-        <Secundario rotulo="Máquinas" valor={fmtNum(r.maquinas)} detalhe={categoria ?? "Todas as categorias"} />
+        <Secundario rotulo="Máquinas" valor={fmtNum(r.maquinas)} detalhe={filtroRotulo || "Todas as categorias e locais"} />
         <Secundario
           rotulo="Rateio"
           valor={fmtBRL(r.rateio)}
-          detalhe={r.rateioNoTotal ? "Sem máquina; incluído no total" : "Sem máquina; fora da categoria"}
+          detalhe={r.rateioNoTotal ? "Sem máquina; incluído no total" : "Sem máquina; fora do filtro"}
         />
       </div>
 

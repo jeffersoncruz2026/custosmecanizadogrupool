@@ -11,6 +11,8 @@ export const filtrosSchema = z.object({
   tipo: z.string().optional(),
   /** Categoria do cadastro de categorias (filtro do Painel de Custo). */
   cat: z.string().optional(),
+  /** Local do vínculo de máquinas por local (filtro do Painel de Custo). */
+  loc: z.string().optional(),
   un: z.string().optional(),
 });
 

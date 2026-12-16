@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { MANUTENCAO, PENDENTE_CLASSIFICACAO, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
+import { MANUTENCAO, PENDENTE_CLASSIFICACAO, SEM_LOCAL, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 
 const dinheiro = (valor: number | null) => (valor == null || valor === 0 ? "—" : fmtBRL(valor));
@@ -90,6 +90,7 @@ export function CustosVeiculos({
                     className={`block truncate text-[10px] ${l.categoria === PENDENTE_CLASSIFICACAO ? "font-medium text-destructive" : "text-muted-foreground"}`}
                   >
                     {l.categoria}
+                    <span className={l.local === SEM_LOCAL ? "text-muted-foreground" : "text-foreground/70"}> · {l.local}</span>
                   </span>
                 </td>
                 {colunas.map((nome, i) => <Numero key={`${nome}-${i}`} valor={fmtBRL(l.colunas[i] ?? 0)} />)}

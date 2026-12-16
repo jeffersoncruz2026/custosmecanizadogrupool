@@ -6,39 +6,58 @@ export const MANUTENCAO = "Custo de Manutenção";
 export const SEM_MOVIMENTO = "Sem km/horas";
 /** Categoria de quem não está no cadastro de categorias. */
 export const PENDENTE_CLASSIFICACAO = "Pendente classificação";
+/** Local de quem não está vinculado a nenhum local. */
+export const SEM_LOCAL = "Sem local";
 
 /**
- * Categoria cadastrada para a máquina. O cadastro usa o M do custo (NOMECUSTO); quando a máquina
- * vem de um vínculo manual, também vale a categoria de qualquer código de custo ligado a ela.
+ * Valor de um cadastro por M (categoria, local). O cadastro usa o M do custo; quando a máquina
+ * vem de um vínculo manual, também vale o valor de qualquer código de custo ligado a ela.
  */
-export function categoriaDe(codigo: string, categorias: ReadonlyMap<string, string>, vinculos: Vinculo[] = []): string {
-  const direta = categorias.get(codigo);
-  if (direta) return direta;
+export function valorDoCadastro(codigo: string, cadastro: ReadonlyMap<string, string>, vinculos: Vinculo[] = []): string | null {
+  const direto = cadastro.get(codigo);
+  if (direto) return direto;
   for (const v of vinculos) {
     if (v.codigo_km !== codigo) continue;
-    const ligada = categorias.get(v.codigo_custo);
-    if (ligada) return ligada;
+    const ligado = cadastro.get(v.codigo_custo);
+    if (ligado) return ligado;
   }
-  return PENDENTE_CLASSIFICACAO;
-}
-
-/** Nome de categoria digitado à mão, sem espaços sobrando. */
-export const limparCategoria = (nome: string) => nome.trim().replace(/\s+/g, " ");
-
-/** Procura uma categoria com o mesmo nome, ignorando maiúsculas e acentos. */
-export function categoriaExistente(nome: string, categorias: Iterable<string>): string | null {
-  const chave = (t: string) => limparCategoria(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const alvo = chave(nome);
-  for (const c of [...categorias, PENDENTE_CLASSIFICACAO]) if (chave(c) === alvo) return c;
   return null;
 }
 
-/** Categorias em ordem alfabética, com a pendente por último. */
-export function ordenarCategorias(categorias: Iterable<string>): string[] {
-  return [...new Set(categorias)].sort((a, b) =>
-    a === PENDENTE_CLASSIFICACAO ? 1 : b === PENDENTE_CLASSIFICACAO ? -1 : a.localeCompare(b, "pt-BR"),
-  );
+/** Categoria cadastrada para a máquina, ou "Pendente classificação". */
+export const categoriaDe = (codigo: string, categorias: ReadonlyMap<string, string>, vinculos: Vinculo[] = []) =>
+  valorDoCadastro(codigo, categorias, vinculos) ?? PENDENTE_CLASSIFICACAO;
+
+/** Local vinculado à máquina, ou "Sem local". */
+export const localDe = (codigo: string, locais: ReadonlyMap<string, string>, vinculos: Vinculo[] = []) =>
+  valorDoCadastro(codigo, locais, vinculos) ?? SEM_LOCAL;
+
+/** Nome digitado à mão (categoria, local), sem espaços sobrando. */
+export const limparNome = (nome: string) => nome.trim().replace(/\s+/g, " ");
+export const limparCategoria = limparNome;
+
+/** Procura um nome igual na lista, ignorando maiúsculas e acentos. */
+export function nomeExistente(nome: string, lista: Iterable<string>): string | null {
+  const chave = (t: string) => limparNome(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const alvo = chave(nome);
+  for (const c of lista) if (chave(c) === alvo) return c;
+  return null;
 }
+
+/** Procura uma categoria com o mesmo nome, ignorando maiúsculas e acentos. */
+export const categoriaExistente = (nome: string, categorias: Iterable<string>) =>
+  nomeExistente(nome, [...categorias, PENDENTE_CLASSIFICACAO]);
+
+/** Nomes em ordem alfabética, com `ultimo` (o valor de "sem cadastro") no fim. */
+export function ordenarComUltimo(nomes: Iterable<string>, ultimo: string): string[] {
+  return [...new Set(nomes)].sort((a, b) => (a === ultimo ? 1 : b === ultimo ? -1 : a.localeCompare(b, "pt-BR")));
+}
+
+/** Categorias em ordem alfabética, com a pendente por último. */
+export const ordenarCategorias = (categorias: Iterable<string>) => ordenarComUltimo(categorias, PENDENTE_CLASSIFICACAO);
+
+/** Locais em ordem alfabética, com "Sem local" por último. */
+export const ordenarLocais = (locais: Iterable<string>) => ordenarComUltimo(locais, SEM_LOCAL);
 
 /** Custos já somados por máquina, coligada e despesa. */
 export type Agregado = {
@@ -100,6 +119,8 @@ export type MaquinaLinha = {
   tipo: string;
   /** Categoria do cadastro de categorias, ou PENDENTE_CLASSIFICACAO. */
   categoria: string;
+  /** Local do vínculo de máquinas por local, ou SEM_LOCAL. */
+  local: string;
   unidade: Unidade | null;
   quantidade: number | null;
   colunas: number[];
@@ -129,8 +150,11 @@ export function calcular(entrada: {
   nomes?: Map<string, string>;
   /** Categoria por M (cadastro de categorias). */
   categorias?: ReadonlyMap<string, string>;
+  /** Local por M (vínculo de máquinas por local). */
+  locais?: ReadonlyMap<string, string>;
 }): Resultado {
-  const { agregados, movimentos, vinculos, colunas, nomes, categorias = new Map<string, string>() } = entrada;
+  const { agregados, movimentos, vinculos, colunas, nomes, categorias = new Map<string, string>(), locais = new Map<string, string>() } =
+    entrada;
   const n = colunas.length;
   const colunaDe = mapaColunas(colunas);
   const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
@@ -148,6 +172,7 @@ export function calcular(entrada: {
       maquina: m.maquina ?? "",
       tipo: m.tipo ?? "(sem tipo)",
       categoria: PENDENTE_CLASSIFICACAO,
+      local: SEM_LOCAL,
       unidade: m.unidade,
       quantidade: m.quantidade,
       colunas: new Array<number>(n).fill(0),
@@ -185,6 +210,7 @@ export function calcular(entrada: {
         maquina: nomes?.get(a.codigo) ?? `M${codigo}`,
         tipo: SEM_MOVIMENTO,
         categoria: PENDENTE_CLASSIFICACAO,
+        local: SEM_LOCAL,
         unidade: null,
         quantidade: null,
         colunas: new Array<number>(n).fill(0),
@@ -207,6 +233,7 @@ export function calcular(entrada: {
 
   for (const l of mapa.values()) {
     l.categoria = categoriaDe(l.codigo, categorias, vinculos);
+    l.local = localDe(l.codigo, locais, vinculos);
     const q = l.quantidade;
     if (q != null && q > 0) {
       l.porUnidade = l.total / q;
@@ -304,7 +331,7 @@ export type ResumoPainel = {
   total: number;
   litros: number;
   maquinas: number;
-  /** Custo sem código de máquina; só entra no total quando não há filtro de categoria. */
+  /** Custo sem código de máquina; só entra no total quando não há filtro de categoria nem de local. */
   rateio: number;
   rateioNoTotal: boolean;
   /** Veículos (km) e máquinas (horas), sempre separados. */
@@ -316,19 +343,26 @@ export type ResumoPainel = {
   acima: number;
 };
 
+/** Máquinas que passam nos filtros de categoria e local do Painel de Custo. */
+export function filtrarCategoriaLocal(todas: MaquinaLinha[], categoria: string | null, local: string | null = null): MaquinaLinha[] {
+  return todas.filter((l) => (!categoria || l.categoria === categoria) && (!local || l.local === local));
+}
+
 /**
- * Números do Painel de Custo. Sem categoria, o total é o custo do período (máquinas + rateio);
- * com categoria, é só o custo das máquinas daquela categoria do cadastro.
+ * Números do Painel de Custo. Sem filtro, o total é o custo do período (máquinas + rateio);
+ * com categoria e/ou local, é só o custo das máquinas filtradas, sem o rateio.
  */
 export function resumoPainel(
   todas: MaquinaLinha[],
   rateio: Resultado["rateio"],
   nColunas: number,
   categoria: string | null,
+  local: string | null = null,
 ): ResumoPainel {
-  const linhas = categoria ? todas.filter((l) => l.categoria === categoria) : todas;
+  const filtrado = !!categoria || !!local;
+  const linhas = filtrarCategoriaLocal(todas, categoria, local);
   const t = totalizar(linhas, nColunas);
-  const colunas = categoria ? t.colunas : t.colunas.map((v, i) => v + (rateio.colunas[i] ?? 0));
+  const colunas = filtrado ? t.colunas : t.colunas.map((v, i) => v + (rateio.colunas[i] ?? 0));
   const medias = mediasPorTipo(todas);
   const lado = (unidade: Unidade) => {
     const grupo = linhas.filter((l) => l.unidade === unidade);
@@ -342,12 +376,12 @@ export function resumoPainel(
   };
   return {
     colunas,
-    manutencao: t.manutencao + (categoria ? 0 : rateio.manutencao),
-    total: t.total + (categoria ? 0 : rateio.total),
+    manutencao: t.manutencao + (filtrado ? 0 : rateio.manutencao),
+    total: t.total + (filtrado ? 0 : rateio.total),
     litros: t.litros,
     maquinas: linhas.length,
     rateio: rateio.total,
-    rateioNoTotal: !categoria,
+    rateioNoTotal: !filtrado,
     km: lado("KM"),
     hora: lado("HORA"),
     semUso: linhas.filter((l) => l.temCusto && l.porUnidade == null).length,

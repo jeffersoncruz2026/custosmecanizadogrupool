@@ -248,57 +248,79 @@ export const patrimoniosQ = queryOptions({
     ),
 });
 
-/** Chave da tabela `parametros` que guarda o cadastro de categorias (JSON { M: categoria }). */
-const CHAVE_CATEGORIAS = "categorias_veiculo";
+/** Lê um JSON guardado na tabela `parametros`; `null` quando a chave não existe ou o JSON é inválido. */
+async function lerParametroJson(chave: string): Promise<unknown> {
+  const { data, error } = await supabase.from("parametros").select("valor").eq("chave", chave).maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  try {
+    return JSON.parse(data.valor) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+const salvarParametroJson = (chave: string, valor: unknown) =>
+  supabase.from("parametros").upsert({ chave, valor: JSON.stringify(valor) });
+
+/** Cadastro { M: valor } guardado como JSON, sem valores vazios. */
+async function lerCadastroPorM(chave: string): Promise<Record<string, string>> {
+  const lido = await lerParametroJson(chave);
+  if (lido == null || typeof lido !== "object" || Array.isArray(lido)) return {};
+  return Object.fromEntries(Object.entries(lido).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== ""));
+}
+
+const salvarCadastroPorM = (chave: string, cadastro: Record<string, string>) =>
+  salvarParametroJson(
+    chave,
+    Object.fromEntries(Object.entries(cadastro).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true }))),
+  );
+
+/** Lista de nomes guardada como JSON. */
+async function lerListaNomes(chave: string): Promise<string[]> {
+  const lido = await lerParametroJson(chave);
+  return Array.isArray(lido) ? lido.filter((c): c is string => typeof c === "string" && c.trim() !== "") : [];
+}
+
+const salvarListaNomes = (chave: string, lista: string[]) =>
+  salvarParametroJson(chave, [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR")));
 
 export type CadastroCategorias = Record<string, string>;
 
-/** Cadastro de categorias por M. Quem não está nele aparece como "Pendente classificação". */
+/** Cadastro de categorias por M (chave `categorias_veiculo`). Quem não está nele fica "Pendente classificação". */
 export const categoriasQ = queryOptions({
   queryKey: ["categorias-veiculo"],
-  queryFn: async (): Promise<CadastroCategorias> => {
-    const { data, error } = await supabase.from("parametros").select("valor").eq("chave", CHAVE_CATEGORIAS).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) return {};
-    try {
-      const lido = JSON.parse(data.valor) as unknown;
-      if (lido == null || typeof lido !== "object" || Array.isArray(lido)) return {};
-      return Object.fromEntries(
-        Object.entries(lido).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== ""),
-      );
-    } catch {
-      return {};
-    }
-  },
+  queryFn: () => lerCadastroPorM("categorias_veiculo"),
 });
 
 /** Grava o cadastro inteiro de categorias. */
-export async function salvarCategorias(cadastro: CadastroCategorias) {
-  const ordenado = Object.fromEntries(Object.entries(cadastro).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })));
-  return supabase.from("parametros").upsert({ chave: CHAVE_CATEGORIAS, valor: JSON.stringify(ordenado) });
-}
+export const salvarCategorias = (cadastro: CadastroCategorias) => salvarCadastroPorM("categorias_veiculo", cadastro);
 
-/** Chave da tabela `parametros` com as categorias criadas à mão (JSON com a lista de nomes). */
-const CHAVE_LISTA_CATEGORIAS = "categorias_lista";
-
-/** Categorias cadastradas à mão, mesmo que nenhum veículo as use ainda. */
+/** Categorias criadas à mão (chave `categorias_lista`), mesmo que nenhum veículo as use ainda. */
 export const listaCategoriasQ = queryOptions({
   queryKey: ["categorias-lista"],
-  queryFn: async (): Promise<string[]> => {
-    const { data, error } = await supabase.from("parametros").select("valor").eq("chave", CHAVE_LISTA_CATEGORIAS).maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!data) return [];
-    try {
-      const lido = JSON.parse(data.valor) as unknown;
-      return Array.isArray(lido) ? lido.filter((c): c is string => typeof c === "string" && c.trim() !== "") : [];
-    } catch {
-      return [];
-    }
-  },
+  queryFn: () => lerListaNomes("categorias_lista"),
 });
 
 /** Grava a lista de categorias criadas à mão. */
-export async function salvarListaCategorias(lista: string[]) {
-  const ordenada = [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR"));
-  return supabase.from("parametros").upsert({ chave: CHAVE_LISTA_CATEGORIAS, valor: JSON.stringify(ordenada) });
-}
+export const salvarListaCategorias = (lista: string[]) => salvarListaNomes("categorias_lista", lista);
+
+export type VinculoLocais = Record<string, string>;
+
+/** Local de cada M (chave `locais_veiculo`). Quem não está nele fica "Sem local". */
+export const vinculoLocaisQ = queryOptions({
+  queryKey: ["locais-veiculo"],
+  queryFn: () => lerCadastroPorM("locais_veiculo"),
+});
+
+/** Grava o vínculo inteiro de máquinas por local. */
+export const salvarVinculoLocais = (vinculo: VinculoLocais) => salvarCadastroPorM("locais_veiculo", vinculo);
+
+/** Cadastro de locais (chave `locais_lista`). */
+export const listaLocaisQ = queryOptions({
+  queryKey: ["locais-lista"],
+  queryFn: () => lerListaNomes("locais_lista"),
+});
+
+/** Grava o cadastro de locais. */
+export const salvarListaLocais = (lista: string[]) => salvarListaNomes("locais_lista", lista);

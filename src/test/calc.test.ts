@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   PENDENTE_CLASSIFICACAO,
+  SEM_LOCAL,
+  localDe,
+  nomeExistente,
   acimaDaMedia,
   calcular,
   categoriaDe,
@@ -19,7 +22,17 @@ import {
   type Agregado,
   type Movimento,
 } from "@/lib/calc";
-import { dataExcel, deveExcluir, extrairCodigo, parseCategorias, parseCustos, parseKm } from "@/lib/parse";
+import {
+  codigoDaCelula,
+  dataExcel,
+  deveExcluir,
+  extrairCodigo,
+  parseCategorias,
+  parseCustos,
+  parseKm,
+  parseLocais,
+  parseVinculoLocais,
+} from "@/lib/parse";
 
 const ag = (codigo: string | null, descricao: string, valor: number, extra: Partial<Agregado> = {}): Agregado => ({
   codigo,
@@ -489,5 +502,67 @@ describe("nova categoria manual", () => {
     expect(categoriaExistente(" MOTOS ", ["Ônibus", "Motos"])).toBe("Motos");
     expect(categoriaExistente("pendente classificacao", [])).toBe(PENDENTE_CLASSIFICACAO);
     expect(categoriaExistente("Drones", ["Ônibus"])).toBeNull();
+  });
+});
+
+describe("locais", () => {
+  it("lê o cadastro de locais sem repetir nomes", () => {
+    const p = parseLocais([["Local"], ["Band. Seringal"], ["  Faz.  Canadá "], [null], ["Band. Seringal"]]);
+    expect(p.erro).toBeNull();
+    expect(p.locais).toEqual(["Band. Seringal", "Faz. Canadá"]);
+    expect(parseLocais([["Nome"]]).erro).not.toBeNull();
+  });
+
+  it("reconhece o código da máquina como número, texto ou M", () => {
+    expect(codigoDaCelula(509)).toBe("509");
+    expect(codigoDaCelula("0509")).toBe("509");
+    expect(codigoDaCelula("M509 - CARRETA")).toBe("509");
+    expect(codigoDaCelula("CARRETA")).toBeNull();
+  });
+
+  it("lê o vínculo de máquinas por local", () => {
+    const p = parseVinculoLocais([
+      ["Codigo Máquina", "Descrição", "Local"],
+      [509, "Carreta De Metal Basculante", "Band. Seringal"],
+      [5750, "Carreta/Metal ", "Porteira Seringal"],
+      ["sem código", "x", "Band. Seringal"],
+      [6236, "Carretao", null],
+      [509, "Carreta De Metal Basculante", "Porteira Seringal"],
+    ]);
+    expect(p.erro).toBeNull();
+    expect(p.itens).toEqual([
+      { codigo: "509", descricao: "Carreta De Metal Basculante", local: "Porteira Seringal" },
+      { codigo: "5750", descricao: "Carreta/Metal", local: "Porteira Seringal" },
+    ]);
+    expect(p.semCodigo).toBe(1);
+    expect(p.semLocal).toBe(1);
+    expect(p.conflitos).toEqual(["509"]);
+  });
+
+  it("máquina sem vínculo fica Sem local; nome repetido é achado sem acento", () => {
+    const locais = new Map([["10", "Faz. Canadá"]]);
+    expect(localDe("10", locais)).toBe("Faz. Canadá");
+    expect(localDe("11", locais)).toBe(SEM_LOCAL);
+    expect(localDe("20", locais, [{ codigo_custo: "10", codigo_km: "20" }])).toBe("Faz. Canadá");
+    expect(nomeExistente("faz. canada", ["Faz. Canadá"])).toBe("Faz. Canadá");
+  });
+
+  it("o filtro de local no painel soma só as máquinas do local, sem rateio", () => {
+    const r = calcular({
+      agregados: [ag("1", "SEGUROS", 100), ag("2", "SEGUROS", 50), ag(null, "SALARIOS", 1000)],
+      movimentos: [mov("1", "Ônibus", "KM", 10), mov("2", "Ônibus", "KM", 10)],
+      vinculos: [],
+      colunas: padrao,
+      categorias: new Map([
+        ["1", "Ônibus"],
+        ["2", "Ônibus"],
+      ]),
+      locais: new Map([["1", "Faz. Canadá"]]),
+    });
+    expect(resumoPainel(r.maquinas, r.rateio, padrao.length, null, "Faz. Canadá").total).toBe(100);
+    expect(resumoPainel(r.maquinas, r.rateio, padrao.length, "Ônibus", SEM_LOCAL).total).toBe(50);
+    const semFiltro = resumoPainel(r.maquinas, r.rateio, padrao.length, null, null);
+    expect(semFiltro.total).toBe(1150);
+    expect(semFiltro.rateioNoTotal).toBe(true);
   });
 });

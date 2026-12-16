@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, GitCompareArrows, Settings, ShieldCheck, Tags, Truck, Upload } from "lucide-react";
+import { ArrowRight, GitCompareArrows, MapPin, Settings, ShieldCheck, Tags, Truck, Upload } from "lucide-react";
 
 import { Cabecalho } from "@/components/analise";
 import { protegerAdministracao } from "@/lib/administrador";
@@ -26,6 +26,12 @@ const FERRAMENTAS = [
     titulo: "Categorias",
     descricao: "Classifique cada veículo numa categoria; quem não tiver fica como pendente de classificação.",
     icone: Tags,
+  },
+  {
+    to: "/locais",
+    titulo: "Locais",
+    descricao: "Cadastre os locais e vincule cada máquina ao local onde está alocada.",
+    icone: MapPin,
   },
   {
     to: "/semirreboques",

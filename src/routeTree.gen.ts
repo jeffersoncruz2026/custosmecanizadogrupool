@@ -17,6 +17,7 @@ import { Route as PainelConciliacaoRouteImport } from './routes/_painel/concilia
 import { Route as PainelConfiguracoesRouteImport } from './routes/_painel/configuracoes'
 import { Route as PainelDashboardRouteImport } from './routes/_painel/dashboard'
 import { Route as PainelImportarRouteImport } from './routes/_painel/importar'
+import { Route as PainelLocaisRouteImport } from './routes/_painel/locais'
 import { Route as PainelPainelRouteImport } from './routes/_painel/painel'
 import { Route as PainelSemirreboquesRouteImport } from './routes/_painel/semirreboques'
 import { Route as PainelVisoesRouteImport } from './routes/_painel/visoes'
@@ -62,6 +63,11 @@ const PainelImportarRoute = PainelImportarRouteImport.update({
   path: '/importar',
   getParentRoute: () => PainelRouteRoute,
 } as any)
+const PainelLocaisRoute = PainelLocaisRouteImport.update({
+  id: '/locais',
+  path: '/locais',
+  getParentRoute: () => PainelRouteRoute,
+} as any)
 const PainelPainelRoute = PainelPainelRouteImport.update({
   id: '/painel',
   path: '/painel',
@@ -96,6 +102,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
   '/importar': typeof PainelImportarRoute
+  '/locais': typeof PainelLocaisRoute
   '/painel': typeof PainelPainelRoute
   '/semirreboques': typeof PainelSemirreboquesRoute
   '/visoes': typeof PainelVisoesRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
   '/importar': typeof PainelImportarRoute
+  '/locais': typeof PainelLocaisRoute
   '/painel': typeof PainelPainelRoute
   '/semirreboques': typeof PainelSemirreboquesRoute
   '/visoes': typeof PainelVisoesRoute
@@ -126,6 +134,7 @@ export interface FileRoutesById {
   '/_painel/configuracoes': typeof PainelConfiguracoesRoute
   '/_painel/dashboard': typeof PainelDashboardRoute
   '/_painel/importar': typeof PainelImportarRoute
+  '/_painel/locais': typeof PainelLocaisRoute
   '/_painel/painel': typeof PainelPainelRoute
   '/_painel/semirreboques': typeof PainelSemirreboquesRoute
   '/_painel/visoes': typeof PainelVisoesRoute
@@ -142,6 +151,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/importar'
+    | '/locais'
     | '/painel'
     | '/semirreboques'
     | '/visoes'
@@ -156,6 +166,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/dashboard'
     | '/importar'
+    | '/locais'
     | '/painel'
     | '/semirreboques'
     | '/visoes'
@@ -171,6 +182,7 @@ export interface FileRouteTypes {
     | '/_painel/configuracoes'
     | '/_painel/dashboard'
     | '/_painel/importar'
+    | '/_painel/locais'
     | '/_painel/painel'
     | '/_painel/semirreboques'
     | '/_painel/visoes'
@@ -241,6 +253,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PainelImportarRouteImport
       parentRoute: typeof PainelRouteRoute
     }
+    '/_painel/locais': {
+      id: '/_painel/locais'
+      path: '/locais'
+      fullPath: '/locais'
+      preLoaderRoute: typeof PainelLocaisRouteImport
+      parentRoute: typeof PainelRouteRoute
+    }
     '/_painel/painel': {
       id: '/_painel/painel'
       path: '/painel'
@@ -286,6 +305,7 @@ interface PainelRouteRouteChildren {
   PainelConfiguracoesRoute: typeof PainelConfiguracoesRoute
   PainelDashboardRoute: typeof PainelDashboardRoute
   PainelImportarRoute: typeof PainelImportarRoute
+  PainelLocaisRoute: typeof PainelLocaisRoute
   PainelPainelRoute: typeof PainelPainelRoute
   PainelSemirreboquesRoute: typeof PainelSemirreboquesRoute
   PainelVisoesRoute: typeof PainelVisoesRoute
@@ -300,6 +320,7 @@ const PainelRouteRouteChildren: PainelRouteRouteChildren = {
   PainelConfiguracoesRoute: PainelConfiguracoesRoute,
   PainelDashboardRoute: PainelDashboardRoute,
   PainelImportarRoute: PainelImportarRoute,
+  PainelLocaisRoute: PainelLocaisRoute,
   PainelPainelRoute: PainelPainelRoute,
   PainelSemirreboquesRoute: PainelSemirreboquesRoute,
   PainelVisoesRoute: PainelVisoesRoute,

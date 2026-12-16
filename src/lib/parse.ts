@@ -300,3 +300,81 @@ export function parseCategorias(rows: Celula[][]): PreviaCategorias {
   }
   return { itens: [...porCodigo.values()], semCodigo, semCategoria, conflitos: [...conflitos], erro: null };
 }
+
+const limpar = (v: Celula) => txt(v)?.replace(/\s+/g, " ") ?? null;
+
+/** Linha do cabeçalho: a primeira, entre as 10 primeiras, que tem a coluna pedida. */
+function acharCabecalho(rows: Celula[][], coluna: (nome: string) => boolean): { linha: number; colunas: string[] } | null {
+  const linha = rows.slice(0, 10).findIndex((r) => r.some((c) => coluna(semAcento(txt(c) ?? ""))));
+  if (linha < 0) return null;
+  return { linha, colunas: rows[linha]!.map((c) => semAcento(txt(c) ?? "")) };
+}
+
+export type PreviaLocais = { locais: string[]; erro: string | null };
+
+/** Lê a planilha de cadastro de locais (coluna Local). */
+export function parseLocais(rows: Celula[][]): PreviaLocais {
+  const cab = acharCabecalho(rows, (c) => c === "local");
+  if (!cab) return { locais: [], erro: "Coluna Local não encontrada." };
+  const i = cab.colunas.indexOf("local");
+  const locais = new Set<string>();
+  for (const r of rows.slice(cab.linha + 1)) {
+    const local = limpar(r[i]);
+    if (local) locais.add(local);
+  }
+  return { locais: [...locais], erro: null };
+}
+
+export type VinculoLocalLinha = { codigo: string; descricao: string | null; local: string };
+
+export type PreviaVinculoLocais = {
+  itens: VinculoLocalLinha[];
+  /** Linhas sem código de máquina reconhecível. */
+  semCodigo: number;
+  /** Linhas sem local preenchido. */
+  semLocal: number;
+  /** M repetidos com locais diferentes; vale a última linha. */
+  conflitos: string[];
+  erro: string | null;
+};
+
+/** Código da máquina numa célula: 509, "0509", "M509" ou "M509 - CARRETA". */
+export function codigoDaCelula(v: Celula): string | null {
+  const s = txt(typeof v === "number" ? Math.trunc(v) : v);
+  if (!s) return null;
+  if (/^\d+$/.test(s)) return normalizarCodigo(s);
+  return extrairCodigo(s);
+}
+
+/** Lê a planilha de máquinas por local (colunas Codigo Máquina, Descrição e Local). */
+export function parseVinculoLocais(rows: Celula[][]): PreviaVinculoLocais {
+  const vazio = { itens: [], semCodigo: 0, semLocal: 0, conflitos: [] };
+  const cab = acharCabecalho(rows, (c) => c.startsWith("codigo"));
+  if (!cab) return { ...vazio, erro: "Cabeçalho com as colunas Codigo Máquina, Descrição e Local não encontrado." };
+  const iCodigo = cab.colunas.findIndex((c) => c.startsWith("codigo"));
+  const iLocal = cab.colunas.indexOf("local");
+  const iDescricao = cab.colunas.findIndex((c) => c.startsWith("descri"));
+  if (iLocal < 0) return { ...vazio, erro: "Coluna Local não encontrada." };
+
+  const porCodigo = new Map<string, VinculoLocalLinha>();
+  const conflitos = new Set<string>();
+  let semCodigo = 0;
+  let semLocal = 0;
+  for (const r of rows.slice(cab.linha + 1)) {
+    const local = limpar(r[iLocal]);
+    if (txt(r[iCodigo]) == null && !local) continue;
+    const codigo = codigoDaCelula(r[iCodigo]);
+    if (!codigo) {
+      semCodigo++;
+      continue;
+    }
+    if (!local) {
+      semLocal++;
+      continue;
+    }
+    const anterior = porCodigo.get(codigo);
+    if (anterior && anterior.local !== local) conflitos.add(codigo);
+    porCodigo.set(codigo, { codigo, descricao: iDescricao < 0 ? null : limpar(r[iDescricao]), local });
+  }
+  return { itens: [...porCodigo.values()], semCodigo, semLocal, conflitos: [...conflitos], erro: null };
+}

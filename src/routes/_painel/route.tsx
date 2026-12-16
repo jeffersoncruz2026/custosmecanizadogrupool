@@ -3,6 +3,7 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   LayoutList,
+  MapPin,
   Settings,
   Tractor,
   Truck,
@@ -34,6 +35,7 @@ const MENU = [
 
 const MENU_ADMINISTRADOR = [
   { to: "/categorias", rotulo: "Categorias", icone: Tags },
+  { to: "/locais", rotulo: "Locais", icone: MapPin },
   { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },
@@ -52,6 +54,7 @@ function Layout() {
     ...(filtros.col ? { col: filtros.col } : {}),
     ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
     ...(filtros.cat ? { cat: filtros.cat } : {}),
+    ...(filtros.loc ? { loc: filtros.loc } : {}),
     ...(filtros.un ? { un: filtros.un } : {}),
   };
 
