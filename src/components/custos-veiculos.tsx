@@ -60,7 +60,8 @@ export function CustosVeiculos({
             Benchmark de Consumo: valores oficiais das tabelas PBEV/INMETRO (urbano e rodoviário), obtidos pela API ConsumoCarros e guardados no
             banco
             {benchmarkAtualizadoEm ? ` (atualizado em ${new Date(benchmarkAtualizadoEm).toLocaleDateString("pt-BR")})` : " (ainda não atualizado)"}.
-            Diferença positiva = rende mais que a tabela.
+            Veículo flex é comparado com o valor oficial do combustível que mais abasteceu (gasolina ou etanol). Diferença positiva = rende mais
+            que a tabela.
           </span>
         </p>
       </div>
@@ -168,8 +169,8 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
   const cor = (v: number | null) => (v == null ? "" : v < 0 ? "text-destructive" : "text-primary");
   return (
     <>
-      <Numero valor={b.cidade == null ? "—" : fmtNum(b.cidade, 1)} />
-      <Numero valor={b.estrada == null ? "—" : fmtNum(b.estrada, 1)} />
+      <ValorBenchmark valor={b.cidade} combustivel={b.combustivel} />
+      <ValorBenchmark valor={b.estrada} combustivel={b.combustivel} />
       <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difCidade)}`}>{percentual(b.difCidade)}</td>
       <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difEstrada)}`}>{percentual(b.difEstrada)}</td>
       <td className="px-2 py-1.5 text-right whitespace-nowrap" title={detalhe}>
@@ -188,6 +189,16 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
         {b.status === "sugerido" && <span className="block text-[10px] font-medium text-warning-foreground">sugerido · validar</span>}
       </td>
     </>
+  );
+}
+
+/** Valor oficial com o combustível ao lado: flex na gasolina e no etanol têm tabelas diferentes. */
+function ValorBenchmark({ valor, combustivel }: { valor: number | null; combustivel: BenchmarkLinha["combustivel"] }) {
+  return (
+    <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums" title={`Valor oficial para ${NOME_COMBUSTIVEL[combustivel]}`}>
+      {valor == null ? "—" : fmtNum(valor, 1)}
+      <span className="block text-[10px] text-muted-foreground">{NOME_COMBUSTIVEL[combustivel]}</span>
+    </td>
   );
 }
 
