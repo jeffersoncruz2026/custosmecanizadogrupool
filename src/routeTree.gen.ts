@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PainelRouteRouteImport } from './routes/_painel/route'
 import { Route as PainelAdministradorRouteImport } from './routes/_painel/administrador'
+import { Route as PainelBenchmarkRouteImport } from './routes/_painel/benchmark'
 import { Route as PainelCategoriasRouteImport } from './routes/_painel/categorias'
 import { Route as PainelConciliacaoRouteImport } from './routes/_painel/conciliacao'
 import { Route as PainelConfiguracoesRouteImport } from './routes/_painel/configuracoes'
@@ -36,6 +37,11 @@ const PainelRouteRoute = PainelRouteRouteImport.update({
 const PainelAdministradorRoute = PainelAdministradorRouteImport.update({
   id: '/administrador',
   path: '/administrador',
+  getParentRoute: () => PainelRouteRoute,
+} as any)
+const PainelBenchmarkRoute = PainelBenchmarkRouteImport.update({
+  id: '/benchmark',
+  path: '/benchmark',
   getParentRoute: () => PainelRouteRoute,
 } as any)
 const PainelCategoriasRoute = PainelCategoriasRouteImport.update({
@@ -97,6 +103,7 @@ const PainelMaquinasCodigoRoute = PainelMaquinasCodigoRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/administrador': typeof PainelAdministradorRoute
+  '/benchmark': typeof PainelBenchmarkRoute
   '/categorias': typeof PainelCategoriasRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
@@ -112,6 +119,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/administrador': typeof PainelAdministradorRoute
+  '/benchmark': typeof PainelBenchmarkRoute
   '/categorias': typeof PainelCategoriasRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
@@ -129,6 +137,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_painel': typeof PainelRouteRouteWithChildren
   '/_painel/administrador': typeof PainelAdministradorRoute
+  '/_painel/benchmark': typeof PainelBenchmarkRoute
   '/_painel/categorias': typeof PainelCategoriasRoute
   '/_painel/conciliacao': typeof PainelConciliacaoRoute
   '/_painel/configuracoes': typeof PainelConfiguracoesRoute
@@ -146,6 +155,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/administrador'
+    | '/benchmark'
     | '/categorias'
     | '/conciliacao'
     | '/configuracoes'
@@ -161,6 +171,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/administrador'
+    | '/benchmark'
     | '/categorias'
     | '/conciliacao'
     | '/configuracoes'
@@ -177,6 +188,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_painel'
     | '/_painel/administrador'
+    | '/_painel/benchmark'
     | '/_painel/categorias'
     | '/_painel/conciliacao'
     | '/_painel/configuracoes'
@@ -216,6 +228,13 @@ declare module '@tanstack/react-router' {
       path: '/administrador'
       fullPath: '/administrador'
       preLoaderRoute: typeof PainelAdministradorRouteImport
+      parentRoute: typeof PainelRouteRoute
+    }
+    '/_painel/benchmark': {
+      id: '/_painel/benchmark'
+      path: '/benchmark'
+      fullPath: '/benchmark'
+      preLoaderRoute: typeof PainelBenchmarkRouteImport
       parentRoute: typeof PainelRouteRoute
     }
     '/_painel/categorias': {
@@ -300,6 +319,7 @@ declare module '@tanstack/react-router' {
 
 interface PainelRouteRouteChildren {
   PainelAdministradorRoute: typeof PainelAdministradorRoute
+  PainelBenchmarkRoute: typeof PainelBenchmarkRoute
   PainelCategoriasRoute: typeof PainelCategoriasRoute
   PainelConciliacaoRoute: typeof PainelConciliacaoRoute
   PainelConfiguracoesRoute: typeof PainelConfiguracoesRoute
@@ -315,6 +335,7 @@ interface PainelRouteRouteChildren {
 
 const PainelRouteRouteChildren: PainelRouteRouteChildren = {
   PainelAdministradorRoute: PainelAdministradorRoute,
+  PainelBenchmarkRoute: PainelBenchmarkRoute,
   PainelCategoriasRoute: PainelCategoriasRoute,
   PainelConciliacaoRoute: PainelConciliacaoRoute,
   PainelConfiguracoesRoute: PainelConfiguracoesRoute,

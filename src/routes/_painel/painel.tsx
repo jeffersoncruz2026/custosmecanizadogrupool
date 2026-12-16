@@ -11,6 +11,7 @@ import { rateioReboqueQ } from "@/lib/data";
 import { useFiltros } from "@/lib/filtros";
 import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
 import { useAnalise } from "@/lib/use-analise";
+import { useBenchmark } from "@/lib/use-benchmark";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_painel/painel")({
@@ -39,6 +40,10 @@ function PainelCusto() {
     enabled: a.competenciasSelecionadas.length > 0,
   });
 
+  // Benchmark de consumo: lido do banco; se a base tiver mais de 30 dias, atualiza em segundo plano.
+  const veiculosKm = a.todas.filter((l) => l.unidade === "KM").map((l) => ({ codigo: l.codigo, nome: l.maquina || l.codigoOriginal }));
+  const benchmark = useBenchmark(veiculosKm, a.vinculos);
+
   if (!a.competencia) {
     return (
       <>
@@ -53,7 +58,12 @@ function PainelCusto() {
   const filtroRotulo = [categoria, local].filter(Boolean).join(" · ");
   const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria, local);
   // A tabela segue só os filtros visíveis no painel (coligada, categoria e local).
-  const veiculos = detalharVeiculos({ linhas: filtrarCategoriaLocal(a.todas, categoria, local), colunas: a.colunas, rateio: rateioReboque });
+  const veiculos = detalharVeiculos({
+    linhas: filtrarCategoriaLocal(a.todas, categoria, local),
+    colunas: a.colunas,
+    rateio: rateioReboque,
+    benchmark: benchmark.base.veiculos,
+  });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
 
@@ -192,7 +202,7 @@ function PainelCusto() {
         />
       </div>
 
-      <CustosVeiculos linhas={veiculos} colunas={a.nomesColunas} rateio={rateioReboque} />
+      <CustosVeiculos linhas={veiculos} colunas={a.nomesColunas} rateio={rateioReboque} benchmarkAtualizadoEm={benchmark.base.atualizadoEm} />
     </section>
   );
 }

@@ -3,7 +3,7 @@ import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import type { Unidade } from "./calc";
+import { BASE_BENCHMARK_VAZIA, type BaseBenchmark, type Unidade } from "./calc";
 
 const PAGINA = 1000;
 
@@ -324,3 +324,54 @@ export const listaLocaisQ = queryOptions({
 
 /** Grava o cadastro de locais. */
 export const salvarListaLocais = (lista: string[]) => salvarListaNomes("locais_lista", lista);
+
+/** Base de benchmark de consumo (PBEV/INMETRO) guardada no banco (chave `benchmark_consumo`). */
+export const benchmarkQ = queryOptions({
+  queryKey: ["benchmark-consumo"],
+  queryFn: async (): Promise<BaseBenchmark> => {
+    const lido = await lerParametroJson("benchmark_consumo");
+    if (lido == null || typeof lido !== "object" || Array.isArray(lido)) return BASE_BENCHMARK_VAZIA;
+    const b = lido as Partial<BaseBenchmark>;
+    return {
+      atualizadoEm: typeof b.atualizadoEm === "string" ? b.atualizadoEm : null,
+      documentos: Array.isArray(b.documentos) ? b.documentos : [],
+      veiculos: b.veiculos && typeof b.veiculos === "object" ? b.veiculos : {},
+    };
+  },
+});
+
+/** Grava a base inteira de benchmark. */
+export const salvarBenchmark = (base: BaseBenchmark) => salvarParametroJson("benchmark_consumo", base);
+
+/**
+ * Litros abastecidos por produto, de todas as competências, para descobrir o combustível usado.
+ * Os códigos de custo ligados por vínculo manual contam para o código de km.
+ */
+export async function lerAbastecimentos(codigos: string[], vinculos: { codigo_custo: string; codigo_km: string }[]) {
+  const paraKm = new Map<string, string>(codigos.map((c) => [c, c]));
+  for (const v of vinculos) if (paraKm.has(v.codigo_km)) paraKm.set(v.codigo_custo, v.codigo_km);
+  const todos = [...paraKm.keys()];
+  const porCodigo = new Map<string, { nomeproduto: string | null; quantidade: number }[]>();
+  for (let i = 0; i < todos.length; i += 100) {
+    const lote = todos.slice(i, i + 100);
+    const linhas = await buscarTudo<{ codigo: string | null; nomeproduto: string | null; quantidade: number }>((de, ate) =>
+      supabase
+        .from("custos_lancamentos")
+        .select("codigo, nomeproduto, quantidade")
+        .eq("descricao_contabil", "COMBUSTIVEIS E LUBRIFICANTES")
+        .eq("codund", "L")
+        .eq("excluir_calculo", false)
+        .in("codigo", lote)
+        .order("id")
+        .range(de, ate),
+    );
+    for (const l of linhas) {
+      const km = l.codigo ? paraKm.get(l.codigo) : undefined;
+      if (!km) continue;
+      const lista = porCodigo.get(km) ?? [];
+      lista.push({ nomeproduto: l.nomeproduto, quantidade: l.quantidade });
+      porCodigo.set(km, lista);
+    }
+  }
+  return porCodigo;
+}

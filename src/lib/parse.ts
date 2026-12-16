@@ -1,5 +1,5 @@
 // Leitura das duas planilhas mensais. Funções puras: recebem as linhas já extraídas do Excel.
-import type { Unidade } from "./calc";
+import type { DescricaoVeiculo, Unidade } from "./calc";
 
 type Celula = unknown;
 
@@ -377,4 +377,61 @@ export function parseVinculoLocais(rows: Celula[][]): PreviaVinculoLocais {
     porCodigo.set(codigo, { codigo, descricao: iDescricao < 0 ? null : limpar(r[iDescricao]), local });
   }
   return { itens: [...porCodigo.values()], semCodigo, semLocal, conflitos: [...conflitos], erro: null };
+}
+
+// ---------------------------------------------------------------------------
+// Descrição do patrimônio -> o que se sabe do veículo, para achar o registro PBEV/INMETRO.
+
+const MARCAS = [
+  "FIAT", "VOLKSWAGEN", "VW", "RENAULT", "HYUNDAI", "TOYOTA", "MITSUBISHI", "CHEVROLET", "GM", "FORD", "HONDA",
+  "NISSAN", "JEEP", "PEUGEOT", "CITROEN", "KIA", "MERCEDES-BENZ", "MERCEDES", "MB", "IVECO", "SCANIA", "VOLVO", "YAMAHA",
+];
+
+/** Palavras da descrição que não ajudam a achar o modelo. */
+const IGNORADAS = new Set([
+  "CAMINHONETE", "CAMIONETE", "CAMINHAO", "MOTOCICLETA", "MOTO", "ONIBUS", "CAVALO", "MECANICO", "AUTOMOVEL", "CARRO",
+  "PORTAS", "PORTA", "P", "FLEX", "MT", "AT", "MA", "D", "DSL", "DIESEL", "4X4", "4X2", "MPI", "8V", "12V", "16V", "E", "DE", "CS",
+]);
+
+/** Erros de digitação comuns nas descrições do patrimônio. */
+const CORRECOES: Record<string, string> = { TRITTON: "TRITON", ENDURACE: "ENDURANCE", OUTDOR: "OUTDOOR" };
+
+/**
+ * Lê a descrição do patrimônio, ex.: "M6736 FIAT STRADA FREEDOM CD 1.4 FLEX 4 PORTAS".
+ * Não inventa nada: o que a descrição não diz fica null.
+ */
+export function descreverVeiculo(nome: string): DescricaoVeiculo {
+  let t = semAcento(nome).toUpperCase();
+  t = t.replace(/^\s*M\s*\d+\s*-?\s*/, " ");
+  const ano = /\b(?:19|20)\d{2}\s*\/\s*((?:19|20)\d{2})\b/.exec(t)?.[1] ?? /\b(20[0-4]\d)\b/.exec(t)?.[1] ?? null;
+  t = t.replace(/\b(?:19|20)\d{2}\s*\/\s*(?:19|20)\d{2}\b/g, " ");
+  const motor = /\b(\d)[.,](\d)(?!\d)/.exec(t);
+  const diesel = /\b(D|DSL|DIESEL)\b/.test(t) || /\b\d[.,]\d\s*D\b/.test(t);
+  const flex = /\bFLEX\b/.test(t);
+  const automatico = /\b(AT|AUT|AUTOMATICO|CVT)\b/.test(t) ? true : /\b(MT|MANUAL)\b/.test(t) ? false : null;
+  t = t
+    .replace(/\b\d[.,]\d(?!\d)[A-Z]?\b/g, " ")
+    .replace(/\b\d\s*X\s*\d\b/g, " 4X4 ")
+    .replace(/\bCABINE\s+DUPLA\b/g, " CD ")
+    .replace(/\bL\s*200\b/g, " L200 ")
+    .replace(/\b0?\d\s*P\b/g, " ")
+    .replace(/\b\d\s+PORTAS?\b/g, " ")
+    .replace(/\b8\s*V\b/g, " ");
+  const tokens = t
+    .split(/[^A-Z0-9-]+/)
+    .map((p) => CORRECOES[p] ?? p)
+    .filter((p) => p && p !== "-" && !IGNORADAS.has(p) && !/^\d+$/.test(p));
+  const iMarca = tokens.findIndex((p) => MARCAS.includes(p));
+  const marca = iMarca >= 0 ? tokens[iMarca]! : null;
+  const resto = tokens.filter((_, i) => i !== iMarca);
+  return {
+    marca,
+    modelo: resto[0] ?? null,
+    termos: resto.slice(1),
+    motor: motor ? `${motor[1]}.${motor[2]}` : null,
+    diesel,
+    flex,
+    automatico,
+    ano: ano ? Number(ano) : null,
+  };
 }

@@ -1,5 +1,6 @@
 import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
 import {
+  Gauge,
   GitCompareArrows,
   LayoutDashboard,
   LayoutList,
@@ -36,6 +37,7 @@ const MENU = [
 const MENU_ADMINISTRADOR = [
   { to: "/categorias", rotulo: "Categorias", icone: Tags },
   { to: "/locais", rotulo: "Locais", icone: MapPin },
+  { to: "/benchmark", rotulo: "Benchmark de consumo", icone: Gauge },
   { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },

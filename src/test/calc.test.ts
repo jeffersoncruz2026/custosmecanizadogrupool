@@ -1,7 +1,17 @@
+import { registroDaApi } from "@/lib/benchmark";
 import { describe, expect, it } from "vitest";
 
 import {
   PENDENTE_CLASSIFICACAO,
+  benchmarkDaLinha,
+  combustivelDosAbastecimentos,
+  combustivelParaComparar,
+  diferencaPercentual,
+  identificarRegistro,
+  mesclarBaseBenchmark,
+  precisaAtualizarBenchmark,
+  type BenchmarkVeiculo,
+  type RegistroPbev,
   SEM_LOCAL,
   localDe,
   nomeExistente,
@@ -25,6 +35,7 @@ import {
 import {
   codigoDaCelula,
   dataExcel,
+  descreverVeiculo,
   deveExcluir,
   extrairCodigo,
   parseCategorias,
@@ -564,5 +575,134 @@ describe("locais", () => {
     const semFiltro = resumoPainel(r.maquinas, r.rateio, padrao.length, null, null);
     expect(semFiltro.total).toBe(1150);
     expect(semFiltro.rateioNoTotal).toBe(true);
+  });
+});
+
+const reg = (id: string, extra: Partial<RegistroPbev> = {}): RegistroPbev => ({
+  id,
+  vehicleId: `v-${id}`,
+  marca: "FIAT",
+  modelo: "STRADA",
+  versao: "FREEDOM CD13",
+  motor: "1.3-8V",
+  transmissao: "M-5",
+  combustivel: "Flex",
+  categoria: "CARGA DERIVADO",
+  anoTabela: 2025,
+  anoModelo: null,
+  consumo: { gasolina: { cidade: 12.8, estrada: 14.4 }, etanol: { cidade: 8.9, estrada: 10 } },
+  fonte: { nome: "PBEV/INMETRO", documento: "Tabela PBEV 2025", url: "https://www.gov.br/x.pdf", atualizadoEm: null, pagina: 3, linha: 4, importadoEm: null },
+  ...extra,
+});
+
+describe("benchmark de consumo", () => {
+  it("lê a descrição do patrimônio sem inventar o que falta", () => {
+    expect(descreverVeiculo("M101251 - FIAT STRADA FREEDOM CD 1.3 FLEX 4P")).toEqual({
+      marca: "FIAT", modelo: "STRADA", termos: ["FREEDOM", "CD"], motor: "1.3", diesel: false, flex: true, automatico: null, ano: null,
+    });
+    const l200 = descreverVeiculo("M12051 - CAMIONETE L 200 TRITTON GLS 2.4 D 4X4 AT");
+    expect(l200).toMatchObject({ marca: null, modelo: "L200", termos: ["TRITON", "GLS"], motor: "2.4", diesel: true, automatico: true });
+    expect(descreverVeiculo("M12284 - HYUNDAI HB20S 1.0M COMFORT FLEX 05P")).toMatchObject({ modelo: "HB20S", motor: "1.0", termos: ["COMFORT"] });
+    expect(descreverVeiculo("M12057 - VOLKSWAGEN TAOS HIGHLINE 2024/2024")).toMatchObject({ modelo: "TAOS", motor: null, ano: 2024 });
+  });
+
+  it("identifica automaticamente quando só uma configuração combina, na tabela mais nova", () => {
+    const d = descreverVeiculo("FIAT STRADA FREEDOM CD 1.3 FLEX");
+    const r = identificarRegistro(d, [
+      reg("a", { anoTabela: 2024 }),
+      reg("b", { anoTabela: 2025 }),
+      reg("c", { versao: "VOLCANO 13AT", transmissao: "CVT-7" }),
+      reg("d", { motor: "1.4-8V", versao: "FREEDOM CD" }),
+    ]);
+    expect(r.status).toBe("automatico");
+    expect(r.registro?.id).toBe("b");
+  });
+
+  it("fica em dúvida quando duas versões empatam, com as opções", () => {
+    const d = descreverVeiculo("FIAT ARGO 1.0 FLEX");
+    const r = identificarRegistro(d, [
+      reg("a", { modelo: "ARGO", versao: "1.0", motor: "1.0-6V" }),
+      reg("b", { modelo: "ARGO", versao: "DRIVE 1.0", motor: "1.0-6V" }),
+    ]);
+    expect(r.status).toBe("duvida");
+    expect(r.registro).toBeNull();
+    expect(r.candidatos.map((c) => c.id)).toEqual(["a", "b"]);
+  });
+
+  it("não aceita modelo só na versão, outro motor, outro combustível ou elétrico", () => {
+    const caminhao = descreverVeiculo("M4501 - CAMINHÃO FORD CARGO 1717 E");
+    expect(identificarRegistro(caminhao, [reg("x", { modelo: "E-JUMPY", versao: "CARGO", combustivel: "Elétrico" })]).status).toBe("nao_encontrado");
+    expect(identificarRegistro(caminhao, [reg("w", { marca: "JINBEI", modelo: "Van Cargo", versao: "L", motor: "2.0-16V" })]).status).toBe("nao_encontrado");
+    expect(identificarRegistro(descreverVeiculo("VW POLO TRACK 1.0"), [reg("v", { marca: "Volkswagen", modelo: "POLO", versao: "TRACK", motor: "1.0-12V" })]).status).toBe("automatico");
+    const diesel = descreverVeiculo("L200 TRITON GLS 2.4 D");
+    expect(identificarRegistro(diesel, [reg("y", { modelo: "L200 Triton Sport", versao: "GLS", motor: "2.4-16V", combustivel: "Flex" })]).status).toBe("nao_encontrado");
+    expect(identificarRegistro(descreverVeiculo("FIAT STRADA 1.4 FLEX"), [reg("z")]).status).toBe("nao_encontrado");
+  });
+
+  it("combustível usado vem dos abastecimentos só quando passa de 80% dos litros", () => {
+    expect(combustivelDosAbastecimentos([{ nomeproduto: "GASOLINA COMUM", quantidade: 90 }, { nomeproduto: "ETANOL HIDRATADO", quantidade: 10 }]).combustivel).toBe("gasolina");
+    expect(combustivelDosAbastecimentos([{ nomeproduto: "GASOLINA", quantidade: 60 }, { nomeproduto: "ALCOOL", quantidade: 40 }]).combustivel).toBeNull();
+    expect(combustivelDosAbastecimentos([{ nomeproduto: "OLEO DIESEL S10", quantidade: 50 }, { nomeproduto: "ARLA 32", quantidade: 40 }]).combustivel).toBe("diesel");
+    expect(combustivelDosAbastecimentos([]).combustivel).toBeNull();
+    expect(combustivelParaComparar(reg("f"), "etanol")).toBe("etanol");
+    expect(combustivelParaComparar(reg("f"), null)).toBeNull();
+    expect(combustivelParaComparar(reg("d", { combustivel: "Diesel" }), null)).toBe("diesel");
+  });
+
+  it("compara o real com cidade e estrada, só para identificação automática ou validada", () => {
+    expect(diferencaPercentual(10, 12.5)).toBeCloseTo(-20);
+    expect(diferencaPercentual(null, 12.5)).toBeNull();
+    const b: BenchmarkVeiculo = {
+      codigo: "1", descricao: "STRADA", status: "validado", registro: reg("b"), candidatos: [],
+      combustivel: "gasolina", origemCombustivel: "manual", motivo: null, atualizadoEm: "2026-01-01T00:00:00Z",
+    };
+    const linha = benchmarkDaLinha(14.4, b)!;
+    expect(linha.cidade).toBe(12.8);
+    expect(linha.difCidade).toBeCloseTo(12.5);
+    expect(linha.difEstrada).toBeCloseTo(0);
+    expect(benchmarkDaLinha(14.4, { ...b, status: "duvida" })).toBeNull();
+    expect(benchmarkDaLinha(14.4, { ...b, combustivel: "diesel" })).toBeNull();
+  });
+
+  it("anexa o benchmark só a quem roda em km", () => {
+    const r = calcular({
+      agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100, { litros: 10 }), ag("2", "COMBUSTIVEIS E LUBRIFICANTES", 100, { litros: 10 })],
+      movimentos: [mov("1", "Pickup", "KM", 128), mov("2", "Trator", "HORA", 5)],
+      vinculos: [],
+      colunas: padrao,
+    });
+    const b: BenchmarkVeiculo = {
+      codigo: "1", descricao: "STRADA", status: "automatico", registro: reg("b"), candidatos: [],
+      combustivel: "gasolina", origemCombustivel: "abastecimentos", motivo: null, atualizadoEm: "2026-01-01T00:00:00Z",
+    };
+    const v = detalharVeiculos({ linhas: r.maquinas, colunas: padrao, benchmark: { "1": b, "2": { ...b, codigo: "2" } } });
+    expect(v.find((x) => x.codigo === "1")!.benchmark?.difCidade).toBeCloseTo(0);
+    expect(v.find((x) => x.codigo === "2")!.benchmark).toBeNull();
+  });
+
+  it("atualiza a cada 30 dias e não perde validação feita durante a atualização", () => {
+    expect(precisaAtualizarBenchmark({ atualizadoEm: null, documentos: [], veiculos: {} }, new Date())).toBe(true);
+    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-01-20T00:00:00Z"))).toBe(false);
+    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-02-01T00:00:00Z"))).toBe(true);
+    const v = (status: BenchmarkVeiculo["status"], em: string): BenchmarkVeiculo => ({
+      codigo: "1", descricao: "x", status, registro: null, candidatos: [], combustivel: null, origemCombustivel: null, motivo: null, atualizadoEm: em,
+    });
+    const gravada = { atualizadoEm: null, documentos: [], veiculos: { "1": v("validado", "2026-01-01T10:05:00Z") } };
+    const nova = { atualizadoEm: "2026-01-01T10:10:00Z", documentos: [], veiculos: { "1": v("duvida", "2026-01-01T10:00:00Z") } };
+    expect(mesclarBaseBenchmark(gravada, nova, "2026-01-01T10:00:00Z").veiculos["1"]!.status).toBe("validado");
+  });
+
+  it("guarda o registro da API como publicado, com a referência da fonte", () => {
+    const r = registroDaApi({
+      id: "i", vehicle_id: "v", brand: "MITSUBISHI", model: "L200 Triton Sport", version: "GLS", engine: "2.4-16V", transmission: "A-6",
+      fuel: "Diesel", category: "PICAPE", year: 2020, table_year: 2020, model_year: null,
+      consumption: {
+        ethanol: { city: { value: null, available: false }, highway: { value: null, available: false } },
+        diesel: { city: { value: 10.1, available: true }, highway: { value: 13.2, available: true } },
+      },
+      source: { name: "PBEV/INMETRO", document: "Tabela PBEV 2020", document_url: "https://www.gov.br/t.pdf", document_updated_at: "2020-03-11", reference: { page: 42, row: 11 } },
+    });
+    expect(r.consumo).toEqual({ diesel: { cidade: 10.1, estrada: 13.2 } });
+    expect(r.fonte).toMatchObject({ url: "https://www.gov.br/t.pdf", pagina: 42, linha: 11 });
   });
 });

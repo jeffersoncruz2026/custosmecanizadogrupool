@@ -408,6 +408,8 @@ export type VeiculoDetalhado = MaquinaLinha & {
   reboquePorKm: number | null;
   /** R$/km do veículo + R$/km do semirreboque. */
   totalComReboquePorKm: number | null;
+  /** Benchmark oficial de consumo (PBEV/INMETRO); null sem identificação validada ou automática. */
+  benchmark: BenchmarkLinha | null;
 };
 
 const semAcento = (texto: string) =>
@@ -424,8 +426,10 @@ export function detalharVeiculos(entrada: {
   linhas: MaquinaLinha[];
   colunas: ColunaVisao[];
   rateio?: RateioReboque | null | undefined;
+  /** Base de benchmark por código; o consumo só é comparado para quem roda em km. */
+  benchmark?: Record<string, BenchmarkVeiculo> | null | undefined;
 }): VeiculoDetalhado[] {
-  const { linhas, colunas, rateio } = entrada;
+  const { linhas, colunas, rateio, benchmark } = entrada;
   const cavalos = new Map((rateio?.cavalos ?? []).map((c) => [c.codigo, c.custo_reboque]));
 
   return linhas.map((linha) => {
@@ -446,6 +450,7 @@ export function detalharVeiculos(entrada: {
       reboque,
       reboquePorKm: comKm ? rateio.taxa : null,
       totalComReboquePorKm: comKm && linha.porUnidade != null ? linha.porUnidade + rateio.taxa : null,
+      benchmark: linha.unidade === "KM" ? benchmarkDaLinha(linha.consumo, benchmark?.[linha.codigo]) : null,
     };
   });
 }
@@ -490,4 +495,294 @@ export function totalizarVeiculos(linhas: VeiculoDetalhado[]): TotaisVeiculo {
   t.consumo =
     t.litros > 0 && t.quantidade > 0 && unidade != null ? (unidade === "KM" ? t.quantidade / t.litros : t.litros / t.quantidade) : null;
   return t;
+}
+
+// ---------------------------------------------------------------------------
+// Benchmark de consumo (PBEV/INMETRO). Só usa valores publicados na tabela oficial:
+// nenhuma regra abaixo estima consumo; quando não há valor, o resultado é null.
+
+export type Combustivel = "gasolina" | "etanol" | "diesel";
+export type ValoresConsumo = { cidade: number | null; estrada: number | null };
+
+/** Um registro da tabela PBEV, com a referência ao documento oficial de onde saiu. */
+export type RegistroPbev = {
+  id: string;
+  vehicleId: string;
+  marca: string;
+  modelo: string;
+  versao: string;
+  motor: string;
+  transmissao: string | null;
+  /** Combustível do registro como publicado: Flex, Gasolina, Etanol, Diesel... */
+  combustivel: string;
+  categoria: string | null;
+  anoTabela: number;
+  anoModelo: number | null;
+  consumo: Partial<Record<Combustivel, ValoresConsumo>>;
+  fonte: {
+    nome: string;
+    documento: string;
+    url: string | null;
+    atualizadoEm: string | null;
+    pagina: number | null;
+    linha: number | null;
+    importadoEm: string | null;
+  };
+};
+
+/**
+ * automatico: identificado sem ambiguidade; validado: confirmado à mão; duvida: precisa de validação;
+ * nao_encontrado: a tabela PBEV não tem o modelo; sem_benchmark: excluído à mão (ex.: caminhão, ônibus).
+ */
+export type StatusBenchmark = "automatico" | "validado" | "duvida" | "nao_encontrado" | "sem_benchmark";
+
+export type OrigemCombustivel = "abastecimentos" | "manual" | "registro";
+
+export type BenchmarkVeiculo = {
+  codigo: string;
+  /** Descrição do patrimônio usada na identificação. */
+  descricao: string;
+  status: StatusBenchmark;
+  registro: RegistroPbev | null;
+  /** Opções para a validação manual quando há dúvida. */
+  candidatos: RegistroPbev[];
+  combustivel: Combustivel | null;
+  origemCombustivel: OrigemCombustivel | null;
+  /** Combustível predominante nos abastecimentos (≥ 80% dos litros), só informativo. */
+  combustivelAbastecido?: Combustivel | null;
+  motivo: string | null;
+  atualizadoEm: string;
+};
+
+export type DocumentoFonte = { ano: number; rotulo: string; url: string; atualizadoEm: string | null; sha256: string | null };
+
+export type BaseBenchmark = {
+  atualizadoEm: string | null;
+  /** Documentos oficiais por trás da base, como informados pela API na última atualização. */
+  documentos: DocumentoFonte[];
+  veiculos: Record<string, BenchmarkVeiculo>;
+};
+
+export const BASE_BENCHMARK_VAZIA: BaseBenchmark = { atualizadoEm: null, documentos: [], veiculos: {} };
+
+/** A base é atualizada sozinha uma vez por mês (30 dias). */
+export const DIAS_ATUALIZACAO_BENCHMARK = 30;
+
+export function precisaAtualizarBenchmark(base: BaseBenchmark, agora: Date): boolean {
+  if (!base.atualizadoEm) return true;
+  const ultima = new Date(base.atualizadoEm).getTime();
+  return !Number.isFinite(ultima) || agora.getTime() - ultima >= DIAS_ATUALIZACAO_BENCHMARK * 86_400_000;
+}
+
+/** O que a descrição do patrimônio diz sobre o veículo. */
+export type DescricaoVeiculo = {
+  marca: string | null;
+  /** Palavra principal do modelo, usada na pesquisa (ex.: STRADA, HILUX, L200). */
+  modelo: string | null;
+  /** Demais palavras (versão, carroceria...), comparadas com modelo e versão do registro. */
+  termos: string[];
+  /** Cilindrada, ex.: "1.3". */
+  motor: string | null;
+  diesel: boolean;
+  flex: boolean;
+  /** true = automático, false = manual, null = não informado. */
+  automatico: boolean | null;
+  ano: number | null;
+};
+
+const normalizarTexto = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toUpperCase();
+
+const palavras = (t: string) => normalizarTexto(t).split(/[^A-Z0-9.]+/).filter(Boolean);
+
+/** Duas palavras combinam quando uma começa com a outra (a tabela abrevia: ENDURAN, CD13). */
+function combinam(a: string, b: string): boolean {
+  if (a.length < 2 || b.length < 2) return a === b;
+  return a.startsWith(b) || b.startsWith(a);
+}
+
+const MARCAS_EQUIVALENTES: Record<string, string> = { VW: "VOLKSWAGEN", GM: "CHEVROLET", MB: "MERCEDES-BENZ", MERCEDES: "MERCEDES-BENZ" };
+const marcaCanonica = (m: string) => {
+  const n = normalizarTexto(m).trim();
+  return MARCAS_EQUIVALENTES[n] ?? n;
+};
+
+/** Pontos do registro para a descrição; null quando o registro não pode ser o veículo. */
+export function pontuarRegistro(d: DescricaoVeiculo, r: RegistroPbev): number | null {
+  if (!d.modelo) return null;
+  const doRegistro = [...palavras(r.modelo), ...palavras(r.versao)];
+  // O modelo da descrição precisa estar no modelo do registro, não só na versão (ex.: "CARGO").
+  if (!palavras(r.modelo).some((p) => combinam(p, d.modelo!))) return null;
+  const combustivel = normalizarTexto(r.combustivel);
+  if (combustivel.includes("ELETR")) return null;
+  if (d.diesel && !combustivel.includes("DIESEL")) return null;
+  if (d.flex && !combustivel.includes("FLEX")) return null;
+  let pontos = 0;
+  if (d.motor) {
+    const motor = normalizarTexto(r.motor).replace(/\s+/g, "");
+    if (!motor.startsWith(d.motor)) return null;
+    pontos += 4;
+  }
+  // Marca informada na descrição precisa bater (VW = Volkswagen, GM = Chevrolet).
+  if (d.marca && marcaCanonica(r.marca) !== marcaCanonica(d.marca)) return null;
+  if (!d.diesel && !d.flex && combustivel.includes("DIESEL")) pontos -= 1;
+  const transmissao = normalizarTexto(r.transmissao ?? "").replace(/\s+/g, "");
+  if (d.automatico != null && transmissao) {
+    const automatica = !transmissao.startsWith("M-") && transmissao !== "M";
+    pontos += automatica === d.automatico ? 1 : -2;
+  }
+  for (const t of d.termos) if (doRegistro.some((p) => combinam(p, t))) pontos += 2;
+  if (d.ano != null && (r.anoModelo === d.ano || r.anoTabela === d.ano)) pontos += 3;
+  return pontos;
+}
+
+const configuracao = (r: RegistroPbev) =>
+  [r.marca, r.modelo, r.versao, r.motor, r.transmissao ?? "", r.combustivel].map((p) => marcaCanonica(p).replace(/\s+/g, "")).join("|");
+
+/** Registro mais recente: o do ano/modelo informado, se houver; senão a tabela mais nova. */
+function maisRecente(registros: RegistroPbev[], ano: number | null): RegistroPbev {
+  const doAno = ano == null ? [] : registros.filter((r) => r.anoModelo === ano || r.anoTabela === ano);
+  const base = doAno.length > 0 ? doAno : registros;
+  return [...base].sort((a, b) => b.anoTabela - a.anoTabela)[0]!;
+}
+
+export type Identificacao = { status: "automatico" | "duvida" | "nao_encontrado"; registro: RegistroPbev | null; candidatos: RegistroPbev[]; motivo: string | null };
+
+const MAX_CANDIDATOS = 8;
+
+/**
+ * Escolhe o registro PBEV do veículo. Só é automático quando uma única configuração
+ * (marca, modelo, versão, motor, câmbio e combustível) tem a melhor pontuação, com cilindrada
+ * e ao menos uma palavra da versão batendo; nos demais casos fica em dúvida, com as opções.
+ */
+export function identificarRegistro(d: DescricaoVeiculo, registros: RegistroPbev[]): Identificacao {
+  const pontuados = registros
+    .map((r) => ({ r, p: pontuarRegistro(d, r) }))
+    .filter((x): x is { r: RegistroPbev; p: number } => x.p != null);
+  if (pontuados.length === 0) {
+    return { status: "nao_encontrado", registro: null, candidatos: [], motivo: "Modelo não encontrado na tabela PBEV/INMETRO." };
+  }
+  const porConfig = new Map<string, { p: number; registros: RegistroPbev[] }>();
+  for (const { r, p } of pontuados) {
+    const chave = configuracao(r);
+    const g = porConfig.get(chave);
+    if (g) {
+      g.registros.push(r);
+      g.p = Math.max(g.p, p);
+    } else porConfig.set(chave, { p, registros: [r] });
+  }
+  // Empate na pontuação: primeiro a versão com menos palavras a mais que a descrição, depois a tabela mais nova.
+  const sobra = (r: RegistroPbev) =>
+    palavras(r.versao).filter((p) => !/^\d/.test(p) && ![d.modelo!, ...d.termos].some((t) => combinam(p, t))).length;
+  const grupos = [...porConfig.values()].sort(
+    (a, b) =>
+      b.p - a.p ||
+      sobra(a.registros[0]!) - sobra(b.registros[0]!) ||
+      maisRecente(b.registros, d.ano).anoTabela - maisRecente(a.registros, d.ano).anoTabela,
+  );
+  const melhor = grupos[0]!;
+  const empatados = grupos.filter((g) => g.p === melhor.p);
+  const candidatos = grupos.slice(0, MAX_CANDIDATOS).map((g) => maisRecente(g.registros, d.ano));
+  const versaoBate = melhor.registros.some((r) =>
+    d.termos.some((t) => [...palavras(r.modelo), ...palavras(r.versao)].some((p) => combinam(p, t))),
+  );
+  if (empatados.length > 1) {
+    return { status: "duvida", registro: null, candidatos, motivo: `${empatados.length} versões combinam igualmente com a descrição.` };
+  }
+  if (!d.motor || !versaoBate) {
+    return {
+      status: "duvida",
+      registro: null,
+      candidatos,
+      motivo: !d.motor ? "A descrição não informa a cilindrada do motor." : "A versão da descrição não aparece na tabela.",
+    };
+  }
+  return { status: "automatico", registro: maisRecente(melhor.registros, d.ano), candidatos: [], motivo: null };
+}
+
+/** Combustível de um produto abastecido; null para o que não é combustível (ARLA, óleo...). */
+export function combustivelDoProduto(produto: string | null): Combustivel | null {
+  const p = normalizarTexto(produto ?? "");
+  if (/ETANOL|ALCOOL/.test(p)) return "etanol";
+  if (/GASOLINA/.test(p)) return "gasolina";
+  if (/DIESEL|\bS-?10\b|\bS-?500\b/.test(p)) return "diesel";
+  return null;
+}
+
+/** Participação mínima de um combustível nos litros abastecidos para ser o "combustível usado". */
+export const PARTICIPACAO_COMBUSTIVEL = 0.8;
+
+/** Combustível predominante nos abastecimentos; null quando não há abastecimento ou é misturado. */
+export function combustivelDosAbastecimentos(linhas: { nomeproduto: string | null; quantidade: number }[]): {
+  combustivel: Combustivel | null;
+  participacao: number | null;
+  litros: number;
+} {
+  const litros = new Map<Combustivel, number>();
+  for (const l of linhas) {
+    const c = combustivelDoProduto(l.nomeproduto);
+    if (c && l.quantidade > 0) litros.set(c, (litros.get(c) ?? 0) + l.quantidade);
+  }
+  const total = [...litros.values()].reduce((s, v) => s + v, 0);
+  if (total <= 0) return { combustivel: null, participacao: null, litros: 0 };
+  const [combustivel, maior] = [...litros.entries()].sort((a, b) => b[1] - a[1])[0]!;
+  const participacao = maior / total;
+  return { combustivel: participacao >= PARTICIPACAO_COMBUSTIVEL ? combustivel : null, participacao, litros: total };
+}
+
+/** Combustível do registro a comparar: o do registro, ou o abastecido quando o registro é Flex. */
+export function combustivelParaComparar(registro: RegistroPbev, abastecido: Combustivel | null): Combustivel | null {
+  const c = normalizarTexto(registro.combustivel);
+  if (c.includes("DIESEL")) return "diesel";
+  if (c.includes("FLEX")) return abastecido === "gasolina" || abastecido === "etanol" ? abastecido : null;
+  if (c.includes("ETANOL") || c.includes("ALCOOL")) return "etanol";
+  if (c.includes("GASOLINA")) return "gasolina";
+  return null;
+}
+
+/** Diferença do real para o benchmark, em %: positivo = rende mais que a tabela. */
+export function diferencaPercentual(real: number | null, benchmark: number | null): number | null {
+  if (real == null || benchmark == null || benchmark <= 0) return null;
+  return (real / benchmark - 1) * 100;
+}
+
+export type BenchmarkLinha = {
+  status: "automatico" | "validado";
+  combustivel: Combustivel;
+  cidade: number | null;
+  estrada: number | null;
+  difCidade: number | null;
+  difEstrada: number | null;
+  registro: RegistroPbev;
+};
+
+/** Benchmark a mostrar no relatório: só identificado (automático ou validado) e com combustível definido. */
+export function benchmarkDaLinha(consumoReal: number | null, b: BenchmarkVeiculo | undefined): BenchmarkLinha | null {
+  if (!b || !b.registro || !b.combustivel || (b.status !== "automatico" && b.status !== "validado")) return null;
+  const valores = b.registro.consumo[b.combustivel];
+  if (!valores || (valores.cidade == null && valores.estrada == null)) return null;
+  return {
+    status: b.status,
+    combustivel: b.combustivel,
+    cidade: valores.cidade,
+    estrada: valores.estrada,
+    difCidade: diferencaPercentual(consumoReal, valores.cidade),
+    difEstrada: diferencaPercentual(consumoReal, valores.estrada),
+    registro: b.registro,
+  };
+}
+
+/**
+ * Junta o resultado de uma atualização à base gravada: o que alguém validou ou excluiu à mão
+ * depois do início da atualização vale mais que o resultado automático.
+ */
+export function mesclarBaseBenchmark(gravada: BaseBenchmark, nova: BaseBenchmark, inicio: string): BaseBenchmark {
+  const veiculos = { ...gravada.veiculos, ...nova.veiculos };
+  for (const [codigo, v] of Object.entries(gravada.veiculos)) {
+    if (v.atualizadoEm > inicio) veiculos[codigo] = v;
+  }
+  return { ...nova, veiculos };
 }

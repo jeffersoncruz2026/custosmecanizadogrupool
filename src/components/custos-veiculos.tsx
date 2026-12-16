@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { MANUTENCAO, PENDENTE_CLASSIFICACAO, SEM_LOCAL, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
+import { MANUTENCAO, PENDENTE_CLASSIFICACAO, SEM_LOCAL, totalizarVeiculos, type BenchmarkLinha, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 
 const dinheiro = (valor: number | null) => (valor == null || valor === 0 ? "—" : fmtBRL(valor));
@@ -14,6 +14,11 @@ const CABECALHOS = [
   "Km rodado / hr",
   "Quantidade litros",
   "Média km/L ou L/h",
+  "Benchmark de Consumo cidade (km/L)",
+  "Benchmark de Consumo estrada (km/L)",
+  "Real × benchmark cidade",
+  "Real × benchmark estrada",
+  "Fonte do benchmark",
   MANUTENCAO,
   "Custo combustível + manutenção",
   "Custo km (ou R$/h)",
@@ -28,10 +33,13 @@ export function CustosVeiculos({
   linhas,
   colunas,
   rateio,
+  benchmarkAtualizadoEm,
 }: {
   linhas: VeiculoDetalhado[];
   colunas: string[];
   rateio?: RateioReboque | null | undefined;
+  /** Data da última atualização da base de benchmark. */
+  benchmarkAtualizadoEm?: string | null | undefined;
 }) {
   const cabecalhos = [...CABECALHOS.slice(0, 2), ...colunas, ...CABECALHOS.slice(2)];
   const ordenadas = [...linhas].sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
@@ -48,11 +56,17 @@ export function CustosVeiculos({
         </div>
         <p className="max-w-md text-[11px] leading-relaxed text-muted-foreground">
           O custo dos semirreboques é rateado pelo km dos cavalos, sem somar ao custo total. Os totais de km e horas ficam separados.
+          <span className="mt-1 block">
+            Benchmark de Consumo: valores oficiais das tabelas PBEV/INMETRO (urbano e rodoviário), obtidos pela API ConsumoCarros e guardados no
+            banco
+            {benchmarkAtualizadoEm ? ` (atualizado em ${new Date(benchmarkAtualizadoEm).toLocaleDateString("pt-BR")})` : " (ainda não atualizado)"}.
+            Diferença positiva = rende mais que a tabela.
+          </span>
         </p>
       </div>
 
       <div className="max-h-[42rem] overflow-auto border-t border-border">
-        <table className="w-full min-w-[108rem] border-collapse bg-card text-xs">
+        <table className="w-full min-w-[140rem] border-collapse bg-card text-xs">
           <thead className="sticky top-0 z-10 bg-secondary text-secondary-foreground">
             <tr>
               {cabecalhos.map((cabecalho, i) => (
@@ -97,6 +111,7 @@ export function CustosVeiculos({
                 <Numero valor={fmtQtd(l.quantidade)} />
                 <Numero valor={l.litros === 0 ? "—" : fmtQtd(l.litros)} />
                 <Numero valor={l.consumo == null ? "—" : `${fmtNum(l.consumo, 2)} ${l.unidade === "KM" ? "km/L" : "L/h"}`} />
+                <ColunasBenchmark b={l.benchmark} />
                 <Numero valor={dinheiro(l.custoManutencao)} />
                 <Numero valor={dinheiro(l.combustivelManutencao)} />
                 <Numero valor={porUnidade(l.porUnidade, l.unidade)} />
@@ -118,6 +133,56 @@ export function CustosVeiculos({
         </table>
       </div>
     </div>
+  );
+}
+
+const NOME_COMBUSTIVEL = { gasolina: "gasolina", etanol: "etanol", diesel: "diesel" } as const;
+
+const percentual = (v: number | null) => (v == null ? "—" : `${v > 0 ? "+" : ""}${fmtNum(v, 1)}%`);
+
+/** Benchmark oficial (PBEV/INMETRO) e comparação com o consumo real. */
+function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
+  if (!b) {
+    return (
+      <>
+        {Array.from({ length: 5 }, (_, i) => (
+          <Numero key={i} valor="—" />
+        ))}
+      </>
+    );
+  }
+  const r = b.registro;
+  const referencia = [r.fonte.pagina != null ? `p. ${r.fonte.pagina}` : null, r.fonte.linha != null ? `linha ${r.fonte.linha}` : null]
+    .filter(Boolean)
+    .join(", ");
+  const detalhe = [
+    `${r.marca} ${r.modelo} ${r.versao} ${r.motor}`.trim(),
+    `${r.fonte.documento}${referencia ? ` (${referencia})` : ""}`,
+    `Combustível comparado: ${NOME_COMBUSTIVEL[b.combustivel]}`,
+    b.status === "validado" ? "Identificação validada manualmente" : "Identificação automática",
+  ].join("\n");
+  const cor = (v: number | null) => (v == null ? "" : v < 0 ? "text-destructive" : "text-primary");
+  return (
+    <>
+      <Numero valor={b.cidade == null ? "—" : fmtNum(b.cidade, 1)} />
+      <Numero valor={b.estrada == null ? "—" : fmtNum(b.estrada, 1)} />
+      <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difCidade)}`}>{percentual(b.difCidade)}</td>
+      <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difEstrada)}`}>{percentual(b.difEstrada)}</td>
+      <td className="px-2 py-1.5 text-right whitespace-nowrap" title={detalhe}>
+        {r.fonte.url ? (
+          <a href={r.fonte.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+            {r.fonte.nome} {r.anoTabela}
+          </a>
+        ) : (
+          `${r.fonte.nome} ${r.anoTabela}`
+        )}
+        <span className="block text-[10px] text-muted-foreground">
+          {NOME_COMBUSTIVEL[b.combustivel]}
+          {referencia ? ` · ${referencia}` : ""}
+          {b.status === "validado" ? " · validado" : " · automático"}
+        </span>
+      </td>
+    </>
   );
 }
 
@@ -145,6 +210,9 @@ function LinhaTotal({
       <Numero valor={unidade == null ? "—" : fmtQtd(total.quantidade)} />
       <Numero valor={total.litros === 0 ? "—" : fmtQtd(total.litros)} />
       <Numero valor={total.consumo == null ? "—" : `${fmtNum(total.consumo, 2)} ${unidade === "KM" ? "km/L" : "L/h"}`} />
+      {Array.from({ length: 5 }, (_, i) => (
+        <Numero key={`benchmark-${i}`} valor="—" />
+      ))}
       <Numero valor={dinheiro(total.custoManutencao)} />
       <Numero valor={dinheiro(total.combustivelManutencao)} />
       <Numero valor={porUnidade(total.porUnidade, unidade)} />
