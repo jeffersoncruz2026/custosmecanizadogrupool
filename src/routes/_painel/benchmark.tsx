@@ -58,7 +58,7 @@ type StatusTela = StatusBenchmark | "pendente";
 const STATUS: Record<StatusTela, { rotulo: string; classe: string }> = {
   validado: { rotulo: "Validado", classe: "border-primary text-primary" },
   automatico: { rotulo: "Automático", classe: "border-primary/50 text-primary" },
-  duvida: { rotulo: "Validar", classe: "border-destructive text-destructive" },
+  duvida: { rotulo: "Sugerido · validar", classe: "border-destructive text-destructive" },
   nao_encontrado: { rotulo: "Não encontrado", classe: "text-muted-foreground" },
   sem_benchmark: { rotulo: "Sem benchmark", classe: "text-muted-foreground" },
   pendente: { rotulo: "Aguardando atualização", classe: "text-muted-foreground" },
@@ -97,6 +97,9 @@ function Benchmark() {
   }, [veiculosKm, bm.base]);
 
   const conta = (s: StatusTela) => linhas.filter((l) => l.status === s).length;
+  const temValor = (l: Linha) => !!(l.b?.registro && l.b.combustivel && l.status !== "sem_benchmark" && l.status !== "nao_encontrado");
+  const comValor = linhas.filter(temValor).length;
+  const sugeridos = linhas.filter((l) => l.status === "duvida" && temValor(l)).length;
   const termo = busca.trim().toLowerCase();
   const visiveis = linhas.filter(
     (l) => (filtro === "todos" || l.status === filtro) && (!termo || l.codigo.includes(termo.replace(/^m/, "")) || l.nome.toLowerCase().includes(termo)),
@@ -137,9 +140,14 @@ function Benchmark() {
 
       <section aria-label="Resumo do benchmark" className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Indicador rotulo="Veículos em km" valor={fmtNum(linhas.length)} detalhe={`Última atualização: ${dataBr(bm.base.atualizadoEm)}`} />
-        <Indicador rotulo="Com benchmark" valor={fmtNum(conta("validado") + conta("automatico"))} detalhe={`${fmtNum(conta("validado"))} validados`} destaque />
+        <Indicador
+          rotulo="Com benchmark no relatório"
+          valor={fmtNum(comValor)}
+          detalhe={`${fmtNum(conta("validado"))} validados · ${fmtNum(sugeridos)} sugeridos`}
+          destaque
+        />
         <div className={cn("rounded-lg", conta("duvida") > 0 && "ring-2 ring-destructive")}>
-          <Indicador rotulo="Validar identificação" valor={fmtNum(conta("duvida"))} detalhe="Mais de uma versão possível" />
+          <Indicador rotulo="Validar identificação" valor={fmtNum(conta("duvida"))} detalhe="Mais de uma versão possível; a sugestão já aparece" />
         </div>
         <Indicador rotulo="Fora da tabela PBEV" valor={fmtNum(conta("nao_encontrado") + conta("sem_benchmark"))} detalhe="Ex.: caminhões, ônibus, motos" />
         <Indicador rotulo="Próxima atualização" valor={proxima ? dataBr(proxima) : "Ao abrir"} detalhe={`Automática a cada ${DIAS_ATUALIZACAO_BENCHMARK} dias`} />
@@ -217,8 +225,8 @@ function Benchmark() {
                       <TableCell className="text-xs">{r ? <FonteRegistro r={r} /> : "—"}</TableCell>
                       <TableCell>
                         <div className="flex justify-end gap-1">
-                          {l.b?.status === "automatico" && (
-                            <Button size="icon" variant="ghost" title="Confirmar identificação" aria-label={`Confirmar M${l.codigo}`} onClick={() => void gravar([confirmarAutomatico(l.b!)], `M${l.codigo} validado.`)}>
+                          {(l.b?.status === "automatico" || (l.b?.status === "duvida" && l.b.registro && l.b.combustivel)) && (
+                            <Button size="icon" variant="ghost" title={l.b?.status === "duvida" ? "Confirmar a sugestão" : "Confirmar identificação"} aria-label={`Confirmar M${l.codigo}`} onClick={() => void gravar([confirmarAutomatico(l.b!)], `M${l.codigo} validado.`)}>
                               <Check className="size-4" />
                             </Button>
                           )}

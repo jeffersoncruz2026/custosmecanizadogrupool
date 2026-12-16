@@ -1,6 +1,7 @@
 // Busca na API ConsumoCarros os registros oficiais PBEV/INMETRO e monta a base de benchmark.
 // As decisões (qual registro, qual combustível) ficam nas funções puras de calc.ts.
 import {
+  VERSAO_REGRAS_BENCHMARK,
   combustivelParaComparar,
   identificarRegistro,
   type BaseBenchmark,
@@ -151,11 +152,12 @@ async function identificar(v: VeiculoParaBenchmark, abastecido: Combustivel | nu
     pesquisa = pesquisarRegistros(descricao.modelo);
     cache.set(descricao.modelo, pesquisa);
   }
-  const id = identificarRegistro(descricao, await pesquisa);
-  if (id.status !== "automatico" || !id.registro) {
+  const id = identificarRegistro(descricao, await pesquisa, abastecido);
+  if (!id.registro) {
     return { ...base, status: id.status, registro: null, candidatos: id.candidatos, motivo: id.motivo } satisfies BenchmarkVeiculo;
   }
-  return comCombustivel({ ...base, status: "automatico", registro: id.registro, candidatos: [], motivo: null }, abastecido);
+  // Automático ou sugestão (dúvida): o combustível vem do registro ou dos abastecimentos.
+  return comCombustivel({ ...base, status: id.status, registro: id.registro, candidatos: id.candidatos, motivo: id.motivo }, abastecido);
 }
 
 /** Define o combustível comparado; sem ele, o veículo fica em dúvida. */
@@ -173,8 +175,8 @@ function comCombustivel(v: BenchmarkVeiculo, abastecido: Combustivel | null): Be
     status: "duvida",
     combustivel: null,
     origemCombustivel: null,
-    candidatos: [v.registro],
-    motivo: "Veículo flex sem combustível predominante nos abastecimentos (gasolina ou etanol).",
+    candidatos: v.candidatos.length > 0 ? v.candidatos : [v.registro],
+    motivo: [v.motivo, "Veículo flex sem combustível predominante nos abastecimentos (gasolina ou etanol)."].filter(Boolean).join(" "),
   };
 }
 
@@ -222,7 +224,7 @@ export async function atualizarBaseBenchmark(
     }),
   );
   const documentos = await documentosOficiais().catch(() => atual.documentos);
-  return { atualizadoEm: agora, documentos, veiculos: resultado };
+  return { atualizadoEm: agora, versaoRegras: VERSAO_REGRAS_BENCHMARK, documentos, veiculos: resultado };
 }
 
 /** Validação manual: grava o registro escolhido e o combustível. */
@@ -241,7 +243,7 @@ export function validarManual(atual: BenchmarkVeiculo, registro: RegistroPbev, c
 
 /** Confirma a identificação automática como está. */
 export function confirmarAutomatico(atual: BenchmarkVeiculo): BenchmarkVeiculo {
-  return { ...atual, status: "validado", motivo: null, atualizadoEm: new Date().toISOString() };
+  return { ...atual, status: "validado", candidatos: [], motivo: null, atualizadoEm: new Date().toISOString() };
 }
 
 /** Exclui o veículo do benchmark (ex.: caminhão, ônibus, máquina). */

@@ -604,6 +604,20 @@ describe("benchmark de consumo", () => {
     expect(l200).toMatchObject({ marca: null, modelo: "L200", termos: ["TRITON", "GLS"], motor: "2.4", diesel: true, automatico: true });
     expect(descreverVeiculo("M12284 - HYUNDAI HB20S 1.0M COMFORT FLEX 05P")).toMatchObject({ modelo: "HB20S", motor: "1.0", termos: ["COMFORT"] });
     expect(descreverVeiculo("M12057 - VOLKSWAGEN TAOS HIGHLINE 2024/2024")).toMatchObject({ modelo: "TAOS", motor: null, ano: 2024 });
+    expect(descreverVeiculo("FIAT STRADA FREEDOM CD1.3 FLEX 8V 4P")).toMatchObject({ motor: "1.3", termos: ["FREEDOM", "CD"] });
+  });
+
+  it("usa o combustível dos abastecimentos para separar diesel de gasolina/flex", () => {
+    const d = descreverVeiculo("CAMIONETE TOYOTA HILUX 4 X 4 SR AT");
+    const registros = [
+      reg("g", { marca: "TOYOTA", modelo: "Hilux SW4 Gasolina 4X4", versao: "SRX", motor: "4.0-24V", combustivel: "Gasolina", transmissao: "A-5" }),
+      reg("d", { marca: "TOYOTA", modelo: "HILUX DIESEL 4X4", versao: "SR", motor: "2.8-16V", combustivel: "Diesel", transmissao: "A-6" }),
+    ];
+    expect(identificarRegistro(d, registros, "diesel").registro?.id).toBe("d");
+    expect(identificarRegistro(d, registros, "gasolina").registro?.id).toBe("g");
+    const srv = descreverVeiculo("TOYOTA HILUX CD DSL 4 X 4 SRV AT");
+    const hilux = (id: string, versao: string) => reg(id, { marca: "TOYOTA", modelo: "HILUX DIESEL 4X4", versao, motor: "2.8-16V", combustivel: "Diesel", transmissao: "A-6" });
+    expect(identificarRegistro(srv, [hilux("sr", "SR"), hilux("srv", "SRV")], "diesel").registro?.id).toBe("srv");
   });
 
   it("identifica automaticamente quando só uma configuração combina, na tabela mais nova", () => {
@@ -618,14 +632,14 @@ describe("benchmark de consumo", () => {
     expect(r.registro?.id).toBe("b");
   });
 
-  it("fica em dúvida quando duas versões empatam, com as opções", () => {
+  it("fica em dúvida quando duas versões empatam, sugerindo a mais próxima", () => {
     const d = descreverVeiculo("FIAT ARGO 1.0 FLEX");
     const r = identificarRegistro(d, [
       reg("a", { modelo: "ARGO", versao: "1.0", motor: "1.0-6V" }),
       reg("b", { modelo: "ARGO", versao: "DRIVE 1.0", motor: "1.0-6V" }),
     ]);
     expect(r.status).toBe("duvida");
-    expect(r.registro).toBeNull();
+    expect(r.registro?.id).toBe("a");
     expect(r.candidatos.map((c) => c.id)).toEqual(["a", "b"]);
   });
 
@@ -660,7 +674,9 @@ describe("benchmark de consumo", () => {
     expect(linha.cidade).toBe(12.8);
     expect(linha.difCidade).toBeCloseTo(12.5);
     expect(linha.difEstrada).toBeCloseTo(0);
-    expect(benchmarkDaLinha(14.4, { ...b, status: "duvida" })).toBeNull();
+    expect(benchmarkDaLinha(14.4, { ...b, status: "duvida" })?.status).toBe("sugerido");
+    expect(benchmarkDaLinha(14.4, { ...b, status: "nao_encontrado" })).toBeNull();
+    expect(benchmarkDaLinha(14.4, { ...b, status: "duvida", combustivel: null })).toBeNull();
     expect(benchmarkDaLinha(14.4, { ...b, combustivel: "diesel" })).toBeNull();
   });
 
@@ -682,7 +698,9 @@ describe("benchmark de consumo", () => {
 
   it("atualiza a cada 30 dias e não perde validação feita durante a atualização", () => {
     expect(precisaAtualizarBenchmark({ atualizadoEm: null, documentos: [], veiculos: {} }, new Date())).toBe(true);
-    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-01-20T00:00:00Z"))).toBe(false);
+    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", versaoRegras: 2, documentos: [], veiculos: {} }, new Date("2026-01-20T00:00:00Z"))).toBe(false);
+    // Base gerada por regras antigas é refeita sem esperar 30 dias.
+    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-01-02T00:00:00Z"))).toBe(true);
     expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-02-01T00:00:00Z"))).toBe(true);
     const v = (status: BenchmarkVeiculo["status"], em: string): BenchmarkVeiculo => ({
       codigo: "1", descricao: "x", status, registro: null, candidatos: [], combustivel: null, origemCombustivel: null, motivo: null, atualizadoEm: em,

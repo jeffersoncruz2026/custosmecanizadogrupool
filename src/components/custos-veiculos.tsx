@@ -159,7 +159,11 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
     `${r.marca} ${r.modelo} ${r.versao} ${r.motor}`.trim(),
     `${r.fonte.documento}${referencia ? ` (${referencia})` : ""}`,
     `Combustível comparado: ${NOME_COMBUSTIVEL[b.combustivel]}`,
-    b.status === "validado" ? "Identificação validada manualmente" : "Identificação automática",
+    b.status === "validado"
+      ? "Identificação validada manualmente"
+      : b.status === "sugerido"
+        ? "Sugestão: mais de uma versão oficial combina com a descrição; valide em Administrador > Benchmark de consumo"
+        : "Identificação automática",
   ].join("\n");
   const cor = (v: number | null) => (v == null ? "" : v < 0 ? "text-destructive" : "text-primary");
   return (
@@ -179,8 +183,9 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
         <span className="block text-[10px] text-muted-foreground">
           {NOME_COMBUSTIVEL[b.combustivel]}
           {referencia ? ` · ${referencia}` : ""}
-          {b.status === "validado" ? " · validado" : " · automático"}
+          {b.status === "validado" ? " · validado" : b.status === "automatico" ? " · automático" : ""}
         </span>
+        {b.status === "sugerido" && <span className="block text-[10px] font-medium text-warning-foreground">sugerido · validar</span>}
       </td>
     </>
   );

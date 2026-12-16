@@ -334,6 +334,7 @@ export const benchmarkQ = queryOptions({
     const b = lido as Partial<BaseBenchmark>;
     return {
       atualizadoEm: typeof b.atualizadoEm === "string" ? b.atualizadoEm : null,
+      versaoRegras: typeof b.versaoRegras === "number" ? b.versaoRegras : 1,
       documentos: Array.isArray(b.documentos) ? b.documentos : [],
       veiculos: b.veiculos && typeof b.veiculos === "object" ? b.veiculos : {},
     };

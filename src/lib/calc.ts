@@ -558,6 +558,8 @@ export type DocumentoFonte = { ano: number; rotulo: string; url: string; atualiz
 
 export type BaseBenchmark = {
   atualizadoEm: string | null;
+  /** Versão das regras de identificação que gerou a base; mudou, atualiza de novo. */
+  versaoRegras?: number;
   /** Documentos oficiais por trás da base, como informados pela API na última atualização. */
   documentos: DocumentoFonte[];
   veiculos: Record<string, BenchmarkVeiculo>;
@@ -568,8 +570,11 @@ export const BASE_BENCHMARK_VAZIA: BaseBenchmark = { atualizadoEm: null, documen
 /** A base é atualizada sozinha uma vez por mês (30 dias). */
 export const DIAS_ATUALIZACAO_BENCHMARK = 30;
 
+/** Sobe quando as regras de identificação mudam, para a base ser refeita sem esperar 30 dias. */
+export const VERSAO_REGRAS_BENCHMARK = 2;
+
 export function precisaAtualizarBenchmark(base: BaseBenchmark, agora: Date): boolean {
-  if (!base.atualizadoEm) return true;
+  if (!base.atualizadoEm || (base.versaoRegras ?? 1) < VERSAO_REGRAS_BENCHMARK) return true;
   const ultima = new Date(base.atualizadoEm).getTime();
   return !Number.isFinite(ultima) || agora.getTime() - ultima >= DIAS_ATUALIZACAO_BENCHMARK * 86_400_000;
 }
@@ -649,6 +654,7 @@ function maisRecente(registros: RegistroPbev[], ano: number | null): RegistroPbe
   return [...base].sort((a, b) => b.anoTabela - a.anoTabela)[0]!;
 }
 
+/** Em "duvida", `registro` é a sugestão mais bem colocada entre os candidatos. */
 export type Identificacao = { status: "automatico" | "duvida" | "nao_encontrado"; registro: RegistroPbev | null; candidatos: RegistroPbev[]; motivo: string | null };
 
 const MAX_CANDIDATOS = 8;
@@ -658,8 +664,15 @@ const MAX_CANDIDATOS = 8;
  * (marca, modelo, versão, motor, câmbio e combustível) tem a melhor pontuação, com cilindrada
  * e ao menos uma palavra da versão batendo; nos demais casos fica em dúvida, com as opções.
  */
-export function identificarRegistro(d: DescricaoVeiculo, registros: RegistroPbev[]): Identificacao {
+export function identificarRegistro(d: DescricaoVeiculo, registros: RegistroPbev[], abastecido: Combustivel | null = null): Identificacao {
+  // O combustível dos abastecimentos é dado real: diesel só combina com registro diesel, e vice-versa.
+  const doCombustivel = (r: RegistroPbev) => {
+    if (!abastecido) return true;
+    const diesel = normalizarTexto(r.combustivel).includes("DIESEL");
+    return abastecido === "diesel" ? diesel : !diesel;
+  };
   const pontuados = registros
+    .filter(doCombustivel)
     .map((r) => ({ r, p: pontuarRegistro(d, r) }))
     .filter((x): x is { r: RegistroPbev; p: number } => x.p != null);
   if (pontuados.length === 0) {
@@ -674,12 +687,18 @@ export function identificarRegistro(d: DescricaoVeiculo, registros: RegistroPbev
       g.p = Math.max(g.p, p);
     } else porConfig.set(chave, { p, registros: [r] });
   }
-  // Empate na pontuação: primeiro a versão com menos palavras a mais que a descrição, depois a tabela mais nova.
+  // Empate na pontuação: palavras iguais, depois menos palavras a mais que a descrição, depois a tabela mais nova.
   const sobra = (r: RegistroPbev) =>
     palavras(r.versao).filter((p) => !/^\d/.test(p) && ![d.modelo!, ...d.termos].some((t) => combinam(p, t))).length;
+  // Palavra igual vale mais que só o começo igual (SRV ≠ SR); "CD13" conta como "CD".
+  const exatas = (r: RegistroPbev) => {
+    const doRegistro = new Set([...palavras(r.modelo), ...palavras(r.versao)].flatMap((p) => [p, p.replace(/\d+$/, "")]));
+    return d.termos.filter((t) => doRegistro.has(t)).length;
+  };
   const grupos = [...porConfig.values()].sort(
     (a, b) =>
       b.p - a.p ||
+      exatas(b.registros[0]!) - exatas(a.registros[0]!) ||
       sobra(a.registros[0]!) - sobra(b.registros[0]!) ||
       maisRecente(b.registros, d.ano).anoTabela - maisRecente(a.registros, d.ano).anoTabela,
   );
@@ -689,13 +708,14 @@ export function identificarRegistro(d: DescricaoVeiculo, registros: RegistroPbev
   const versaoBate = melhor.registros.some((r) =>
     d.termos.some((t) => [...palavras(r.modelo), ...palavras(r.versao)].some((p) => combinam(p, t))),
   );
+  // Na dúvida, o registro é a sugestão (melhor posição): aparece no relatório marcado "a validar".
   if (empatados.length > 1) {
-    return { status: "duvida", registro: null, candidatos, motivo: `${empatados.length} versões combinam igualmente com a descrição.` };
+    return { status: "duvida", registro: candidatos[0]!, candidatos, motivo: `${empatados.length} versões combinam igualmente com a descrição.` };
   }
   if (!d.motor || !versaoBate) {
     return {
       status: "duvida",
-      registro: null,
+      registro: candidatos[0]!,
       candidatos,
       motivo: !d.motor ? "A descrição não informa a cilindrada do motor." : "A versão da descrição não aparece na tabela.",
     };
@@ -750,7 +770,8 @@ export function diferencaPercentual(real: number | null, benchmark: number | nul
 }
 
 export type BenchmarkLinha = {
-  status: "automatico" | "validado";
+  /** sugerido = melhor candidato de uma identificação em dúvida, ainda a validar. */
+  status: "automatico" | "validado" | "sugerido";
   combustivel: Combustivel;
   cidade: number | null;
   estrada: number | null;
@@ -759,13 +780,17 @@ export type BenchmarkLinha = {
   registro: RegistroPbev;
 };
 
-/** Benchmark a mostrar no relatório: só identificado (automático ou validado) e com combustível definido. */
+/**
+ * Benchmark a mostrar no relatório: identificado (automático ou validado) ou sugerido (dúvida com
+ * a melhor opção), sempre com combustível definido. Os valores são os do registro oficial.
+ */
 export function benchmarkDaLinha(consumoReal: number | null, b: BenchmarkVeiculo | undefined): BenchmarkLinha | null {
-  if (!b || !b.registro || !b.combustivel || (b.status !== "automatico" && b.status !== "validado")) return null;
+  if (!b || !b.registro || !b.combustivel) return null;
+  if (b.status !== "automatico" && b.status !== "validado" && b.status !== "duvida") return null;
   const valores = b.registro.consumo[b.combustivel];
   if (!valores || (valores.cidade == null && valores.estrada == null)) return null;
   return {
-    status: b.status,
+    status: b.status === "duvida" ? "sugerido" : b.status,
     combustivel: b.combustivel,
     cidade: valores.cidade,
     estrada: valores.estrada,

@@ -402,7 +402,7 @@ const CORRECOES: Record<string, string> = { TRITTON: "TRITON", ENDURACE: "ENDURA
  */
 export function descreverVeiculo(nome: string): DescricaoVeiculo {
   let t = semAcento(nome).toUpperCase();
-  t = t.replace(/^\s*M\s*\d+\s*-?\s*/, " ");
+  t = t.replace(/^\s*M\s*\d+\s*-?\s*/, " ").replace(/([A-Z])(\d[.,]\d)(?!\d)/g, "$1 $2");
   const ano = /\b(?:19|20)\d{2}\s*\/\s*((?:19|20)\d{2})\b/.exec(t)?.[1] ?? /\b(20[0-4]\d)\b/.exec(t)?.[1] ?? null;
   t = t.replace(/\b(?:19|20)\d{2}\s*\/\s*(?:19|20)\d{2}\b/g, " ");
   const motor = /\b(\d)[.,](\d)(?!\d)/.exec(t);
