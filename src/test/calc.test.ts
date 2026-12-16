@@ -5,6 +5,8 @@ import {
   acimaDaMedia,
   calcular,
   categoriaDe,
+  categoriaExistente,
+  limparCategoria,
   ordenarCategorias,
   chaveItem,
   normalizarComplemento,
@@ -477,5 +479,15 @@ describe("cadastro de categorias", () => {
       "Ônibus",
       PENDENTE_CLASSIFICACAO,
     ]);
+  });
+});
+
+describe("nova categoria manual", () => {
+  it("limpa espaços e acha nome repetido sem olhar maiúsculas e acentos", () => {
+    expect(limparCategoria("  Tratores   Esteira ")).toBe("Tratores Esteira");
+    expect(categoriaExistente("onibus", ["Ônibus", "Motos"])).toBe("Ônibus");
+    expect(categoriaExistente(" MOTOS ", ["Ônibus", "Motos"])).toBe("Motos");
+    expect(categoriaExistente("pendente classificacao", [])).toBe(PENDENTE_CLASSIFICACAO);
+    expect(categoriaExistente("Drones", ["Ônibus"])).toBeNull();
   });
 });

@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Search, Trash2, Upload } from "lucide-react";
+import { Download, Plus, Search, Trash2, Upload } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -12,8 +12,15 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { protegerAdministracao } from "@/lib/administrador";
-import { PENDENTE_CLASSIFICACAO, ordenarCategorias } from "@/lib/calc";
-import { categoriasQ, patrimoniosQ, salvarCategorias, type CadastroCategorias } from "@/lib/data";
+import { PENDENTE_CLASSIFICACAO, categoriaExistente, limparCategoria, ordenarCategorias } from "@/lib/calc";
+import {
+  categoriasQ,
+  listaCategoriasQ,
+  patrimoniosQ,
+  salvarCategorias,
+  salvarListaCategorias,
+  type CadastroCategorias,
+} from "@/lib/data";
 import { fmtNum } from "@/lib/format";
 import { parseCategorias, type PreviaCategorias } from "@/lib/parse";
 import { baixarExcel, lerPlanilha } from "@/lib/planilha";
@@ -40,6 +47,8 @@ type Linha = { codigo: string; nome: string; categoria: string | null; nosDados:
 function Categorias() {
   const queryClient = useQueryClient();
   const { data: cadastro } = useSuspenseQuery(categoriasQ);
+  const { data: listaManual } = useSuspenseQuery(listaCategoriasQ);
+  const [novaCategoria, setNovaCategoria] = useState("");
   const { data: patrimonios = [] } = useQuery(patrimoniosQ);
   const [previa, setPrevia] = useState<(PreviaCategorias & { arquivo: string }) | null>(null);
   const [busca, setBusca] = useState("");
@@ -58,15 +67,21 @@ function Categorias() {
     return [...porCodigo.values()].sort((a, b) => a.codigo.localeCompare(b.codigo, "pt-BR", { numeric: true }));
   }, [patrimonios, cadastro]);
 
-  const categorias = useMemo(() => ordenarCategorias(Object.values(cadastro)), [cadastro]);
+  const categorias = useMemo(() => ordenarCategorias([...Object.values(cadastro), ...listaManual]), [cadastro, listaManual]);
   const contagem = useMemo(() => {
-    const m = new Map<string, number>();
+    const nosDados = new Map<string, number>();
     for (const l of linhas.filter((x) => x.nosDados)) {
       const c = l.categoria ?? PENDENTE_CLASSIFICACAO;
-      m.set(c, (m.get(c) ?? 0) + 1);
+      nosDados.set(c, (nosDados.get(c) ?? 0) + 1);
     }
-    return ordenarCategorias(m.keys()).map((c) => ({ categoria: c, n: m.get(c) ?? 0 }));
-  }, [linhas]);
+    const emUso = new Set(Object.values(cadastro));
+    return ordenarCategorias([...categorias, ...nosDados.keys()]).map((c) => ({
+      categoria: c,
+      n: nosDados.get(c) ?? 0,
+      // Só dá para excluir a categoria criada à mão que nenhum M usa.
+      podeExcluir: c !== PENDENTE_CLASSIFICACAO && !emUso.has(c),
+    }));
+  }, [linhas, categorias, cadastro]);
 
   const nosDados = linhas.filter((l) => l.nosDados);
   const pendentes = nosDados.filter((l) => l.categoria == null).length;
@@ -90,8 +105,42 @@ function Categorias() {
     return true;
   }
 
+  async function gravarLista(lista: string[], sucesso: string) {
+    setSalvando(true);
+    const { error } = await salvarListaCategorias(lista);
+    setSalvando(false);
+    if (error) {
+      toast.error(`Não foi possível salvar: ${error.message}`);
+      return false;
+    }
+    await queryClient.invalidateQueries({ queryKey: listaCategoriasQ.queryKey });
+    toast.success(sucesso);
+    return true;
+  }
+
+  async function adicionarCategoria() {
+    const nome = limparCategoria(novaCategoria);
+    if (!nome) return;
+    const existente = categoriaExistente(nome, categorias);
+    if (existente) {
+      toast.error(`A categoria “${existente}” já existe.`);
+      return;
+    }
+    if (await gravarLista([...listaManual, nome], `Categoria “${nome}” criada.`)) setNovaCategoria("");
+  }
+
+  function excluirCategoria(nome: string) {
+    void gravarLista(
+      listaManual.filter((c) => c !== nome),
+      `Categoria “${nome}” excluída.`,
+    );
+  }
+
   function definir(codigo: string, valor: string) {
-    const categoria = valor.trim().replace(/\s+/g, " ");
+    const digitada = limparCategoria(valor);
+    // Reaproveita o nome já cadastrado quando só muda maiúscula ou acento.
+    const categoria = digitada ? (categoriaExistente(digitada, categorias) ?? digitada) : "";
+    if (categoria === PENDENTE_CLASSIFICACAO) return definir(codigo, "");
     if ((cadastro[codigo] ?? "") === categoria) return;
     const novo = { ...cadastro };
     if (categoria) novo[codigo] = categoria;
@@ -282,15 +331,48 @@ function Categorias() {
             )}
           </Painel>
 
-          <Painel titulo="Veículos por categoria" descricao="Só os M que aparecem nos dados importados.">
+          <Painel titulo="Categorias" descricao="Crie uma categoria nova para usá-la nos veículos. A contagem considera só os M dos dados importados.">
+            <form
+              className="mb-4 flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void adicionarCategoria();
+              }}
+            >
+              <Input
+                value={novaCategoria}
+                onChange={(e) => setNovaCategoria(e.target.value)}
+                placeholder="Nova categoria"
+                aria-label="Nome da nova categoria"
+                maxLength={80}
+              />
+              <Button type="submit" size="icon" disabled={!limparCategoria(novaCategoria) || salvando} aria-label="Adicionar categoria">
+                <Plus className="size-4" />
+              </Button>
+            </form>
             {contagem.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum veículo nos dados importados.</p>
+              <p className="text-sm text-muted-foreground">Nenhuma categoria cadastrada.</p>
             ) : (
               <ul className="divide-y divide-border text-sm">
                 {contagem.map((c) => (
-                  <li key={c.categoria} className="flex items-center justify-between gap-3 py-1.5">
+                  <li key={c.categoria} className="flex min-h-9 items-center justify-between gap-3 py-1">
                     <span className={cn(c.categoria === PENDENTE_CLASSIFICACAO && "font-medium text-destructive")}>{c.categoria}</span>
-                    <span className="tabular-nums">{fmtNum(c.n)}</span>
+                    <span className="flex items-center gap-1">
+                      <span className="tabular-nums">{fmtNum(c.n)}</span>
+                      {c.podeExcluir && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-7"
+                          disabled={salvando}
+                          aria-label={`Excluir categoria ${c.categoria}`}
+                          title="Nenhum veículo usa esta categoria"
+                          onClick={() => excluirCategoria(c.categoria)}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      )}
+                    </span>
                   </li>
                 ))}
               </ul>

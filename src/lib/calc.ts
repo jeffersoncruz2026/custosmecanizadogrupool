@@ -22,6 +22,17 @@ export function categoriaDe(codigo: string, categorias: ReadonlyMap<string, stri
   return PENDENTE_CLASSIFICACAO;
 }
 
+/** Nome de categoria digitado à mão, sem espaços sobrando. */
+export const limparCategoria = (nome: string) => nome.trim().replace(/\s+/g, " ");
+
+/** Procura uma categoria com o mesmo nome, ignorando maiúsculas e acentos. */
+export function categoriaExistente(nome: string, categorias: Iterable<string>): string | null {
+  const chave = (t: string) => limparCategoria(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const alvo = chave(nome);
+  for (const c of [...categorias, PENDENTE_CLASSIFICACAO]) if (chave(c) === alvo) return c;
+  return null;
+}
+
 /** Categorias em ordem alfabética, com a pendente por último. */
 export function ordenarCategorias(categorias: Iterable<string>): string[] {
   return [...new Set(categorias)].sort((a, b) =>

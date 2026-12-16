@@ -277,3 +277,28 @@ export async function salvarCategorias(cadastro: CadastroCategorias) {
   const ordenado = Object.fromEntries(Object.entries(cadastro).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })));
   return supabase.from("parametros").upsert({ chave: CHAVE_CATEGORIAS, valor: JSON.stringify(ordenado) });
 }
+
+/** Chave da tabela `parametros` com as categorias criadas à mão (JSON com a lista de nomes). */
+const CHAVE_LISTA_CATEGORIAS = "categorias_lista";
+
+/** Categorias cadastradas à mão, mesmo que nenhum veículo as use ainda. */
+export const listaCategoriasQ = queryOptions({
+  queryKey: ["categorias-lista"],
+  queryFn: async (): Promise<string[]> => {
+    const { data, error } = await supabase.from("parametros").select("valor").eq("chave", CHAVE_LISTA_CATEGORIAS).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return [];
+    try {
+      const lido = JSON.parse(data.valor) as unknown;
+      return Array.isArray(lido) ? lido.filter((c): c is string => typeof c === "string" && c.trim() !== "") : [];
+    } catch {
+      return [];
+    }
+  },
+});
+
+/** Grava a lista de categorias criadas à mão. */
+export async function salvarListaCategorias(lista: string[]) {
+  const ordenada = [...new Set(lista)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return supabase.from("parametros").upsert({ chave: CHAVE_LISTA_CATEGORIAS, valor: JSON.stringify(ordenada) });
+}
