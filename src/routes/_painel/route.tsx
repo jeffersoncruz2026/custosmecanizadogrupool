@@ -10,6 +10,7 @@ import {
   Columns3,
   PanelsTopLeft,
   ShieldCheck,
+  Tags,
 } from "lucide-react";
 import { Suspense } from "react";
 
@@ -32,6 +33,7 @@ const MENU = [
 ] as const;
 
 const MENU_ADMINISTRADOR = [
+  { to: "/categorias", rotulo: "Categorias", icone: Tags },
   { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },
   { to: "/importar", rotulo: "Importar", icone: Upload },
@@ -49,6 +51,7 @@ function Layout() {
     ...(filtros.visao ? { visao: filtros.visao } : {}),
     ...(filtros.col ? { col: filtros.col } : {}),
     ...(filtros.tipo ? { tipo: filtros.tipo } : {}),
+    ...(filtros.cat ? { cat: filtros.cat } : {}),
     ...(filtros.un ? { un: filtros.un } : {}),
   };
 

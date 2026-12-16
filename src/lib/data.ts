@@ -247,3 +247,33 @@ export const patrimoniosQ = queryOptions({
       supabase.from("v_patrimonios").select("codigo, nome, tipo").order("codigo").range(de, ate) as unknown as PromiseLike<Resposta<Patrimonio>>,
     ),
 });
+
+/** Chave da tabela `parametros` que guarda o cadastro de categorias (JSON { M: categoria }). */
+const CHAVE_CATEGORIAS = "categorias_veiculo";
+
+export type CadastroCategorias = Record<string, string>;
+
+/** Cadastro de categorias por M. Quem não está nele aparece como "Pendente classificação". */
+export const categoriasQ = queryOptions({
+  queryKey: ["categorias-veiculo"],
+  queryFn: async (): Promise<CadastroCategorias> => {
+    const { data, error } = await supabase.from("parametros").select("valor").eq("chave", CHAVE_CATEGORIAS).maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!data) return {};
+    try {
+      const lido = JSON.parse(data.valor) as unknown;
+      if (lido == null || typeof lido !== "object" || Array.isArray(lido)) return {};
+      return Object.fromEntries(
+        Object.entries(lido).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== ""),
+      );
+    } catch {
+      return {};
+    }
+  },
+});
+
+/** Grava o cadastro inteiro de categorias. */
+export async function salvarCategorias(cadastro: CadastroCategorias) {
+  const ordenado = Object.fromEntries(Object.entries(cadastro).sort(([a], [b]) => a.localeCompare(b, "pt-BR", { numeric: true })));
+  return supabase.from("parametros").upsert({ chave: CHAVE_CATEGORIAS, valor: JSON.stringify(ordenado) });
+}

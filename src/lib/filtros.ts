@@ -9,6 +9,8 @@ export const filtrosSchema = z.object({
   visao: z.string().optional(),
   col: z.string().optional(),
   tipo: z.string().optional(),
+  /** Categoria do cadastro de categorias (filtro do Painel de Custo). */
+  cat: z.string().optional(),
   un: z.string().optional(),
 });
 

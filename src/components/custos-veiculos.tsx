@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 
-import { MANUTENCAO, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
+import { MANUTENCAO, PENDENTE_CLASSIFICACAO, totalizarVeiculos, type RateioReboque, type TotaisVeiculo, type VeiculoDetalhado } from "@/lib/calc";
 import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 
 const dinheiro = (valor: number | null) => (valor == null || valor === 0 ? "—" : fmtBRL(valor));
@@ -84,8 +84,13 @@ export function CustosVeiculos({
                     {l.codigoOriginal}
                   </Link>
                 </td>
-                <td className="max-w-72 truncate px-2 py-1.5 uppercase" title={l.maquina}>
-                  {l.maquina || l.codigoOriginal}
+                <td className="max-w-72 px-2 py-1.5" title={l.maquina}>
+                  <span className="block truncate uppercase">{l.maquina || l.codigoOriginal}</span>
+                  <span
+                    className={`block truncate text-[10px] ${l.categoria === PENDENTE_CLASSIFICACAO ? "font-medium text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {l.categoria}
+                  </span>
                 </td>
                 {colunas.map((nome, i) => <Numero key={`${nome}-${i}`} valor={fmtBRL(l.colunas[i] ?? 0)} />)}
                 <Numero valor={fmtQtd(l.quantidade)} />

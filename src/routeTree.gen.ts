@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PainelRouteRouteImport } from './routes/_painel/route'
 import { Route as PainelAdministradorRouteImport } from './routes/_painel/administrador'
+import { Route as PainelCategoriasRouteImport } from './routes/_painel/categorias'
 import { Route as PainelConciliacaoRouteImport } from './routes/_painel/conciliacao'
 import { Route as PainelConfiguracoesRouteImport } from './routes/_painel/configuracoes'
 import { Route as PainelDashboardRouteImport } from './routes/_painel/dashboard'
@@ -34,6 +35,11 @@ const PainelRouteRoute = PainelRouteRouteImport.update({
 const PainelAdministradorRoute = PainelAdministradorRouteImport.update({
   id: '/administrador',
   path: '/administrador',
+  getParentRoute: () => PainelRouteRoute,
+} as any)
+const PainelCategoriasRoute = PainelCategoriasRouteImport.update({
+  id: '/categorias',
+  path: '/categorias',
   getParentRoute: () => PainelRouteRoute,
 } as any)
 const PainelConciliacaoRoute = PainelConciliacaoRouteImport.update({
@@ -85,6 +91,7 @@ const PainelMaquinasCodigoRoute = PainelMaquinasCodigoRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/administrador': typeof PainelAdministradorRoute
+  '/categorias': typeof PainelCategoriasRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
@@ -98,6 +105,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/administrador': typeof PainelAdministradorRoute
+  '/categorias': typeof PainelCategoriasRoute
   '/conciliacao': typeof PainelConciliacaoRoute
   '/configuracoes': typeof PainelConfiguracoesRoute
   '/dashboard': typeof PainelDashboardRoute
@@ -113,6 +121,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_painel': typeof PainelRouteRouteWithChildren
   '/_painel/administrador': typeof PainelAdministradorRoute
+  '/_painel/categorias': typeof PainelCategoriasRoute
   '/_painel/conciliacao': typeof PainelConciliacaoRoute
   '/_painel/configuracoes': typeof PainelConfiguracoesRoute
   '/_painel/dashboard': typeof PainelDashboardRoute
@@ -128,6 +137,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/administrador'
+    | '/categorias'
     | '/conciliacao'
     | '/configuracoes'
     | '/dashboard'
@@ -141,6 +151,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/administrador'
+    | '/categorias'
     | '/conciliacao'
     | '/configuracoes'
     | '/dashboard'
@@ -155,6 +166,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_painel'
     | '/_painel/administrador'
+    | '/_painel/categorias'
     | '/_painel/conciliacao'
     | '/_painel/configuracoes'
     | '/_painel/dashboard'
@@ -192,6 +204,13 @@ declare module '@tanstack/react-router' {
       path: '/administrador'
       fullPath: '/administrador'
       preLoaderRoute: typeof PainelAdministradorRouteImport
+      parentRoute: typeof PainelRouteRoute
+    }
+    '/_painel/categorias': {
+      id: '/_painel/categorias'
+      path: '/categorias'
+      fullPath: '/categorias'
+      preLoaderRoute: typeof PainelCategoriasRouteImport
       parentRoute: typeof PainelRouteRoute
     }
     '/_painel/conciliacao': {
@@ -262,6 +281,7 @@ declare module '@tanstack/react-router' {
 
 interface PainelRouteRouteChildren {
   PainelAdministradorRoute: typeof PainelAdministradorRoute
+  PainelCategoriasRoute: typeof PainelCategoriasRoute
   PainelConciliacaoRoute: typeof PainelConciliacaoRoute
   PainelConfiguracoesRoute: typeof PainelConfiguracoesRoute
   PainelDashboardRoute: typeof PainelDashboardRoute
@@ -275,6 +295,7 @@ interface PainelRouteRouteChildren {
 
 const PainelRouteRouteChildren: PainelRouteRouteChildren = {
   PainelAdministradorRoute: PainelAdministradorRoute,
+  PainelCategoriasRoute: PainelCategoriasRoute,
   PainelConciliacaoRoute: PainelConciliacaoRoute,
   PainelConfiguracoesRoute: PainelConfiguracoesRoute,
   PainelDashboardRoute: PainelDashboardRoute,

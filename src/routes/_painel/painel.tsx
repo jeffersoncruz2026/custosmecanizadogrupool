@@ -48,9 +48,11 @@ function PainelCusto() {
     );
   }
 
-  const categoria = a.filtroTipo && a.tipos.includes(a.filtroTipo) ? a.filtroTipo : null;
+  const categoria = a.filtroCategoria && a.categorias.includes(a.filtroCategoria) ? a.filtroCategoria : null;
   const r = resumoPainel(a.todas, a.resultado.rateio, a.colunas.length, categoria);
-  const veiculos = detalharVeiculos({ linhas: a.linhas, colunas: a.colunas, rateio: rateioReboque });
+  // A tabela segue só os filtros visíveis no painel (coligada e categoria).
+  const linhasCategoria = categoria ? a.todas.filter((l) => l.categoria === categoria) : a.todas;
+  const veiculos = detalharVeiculos({ linhas: linhasCategoria, colunas: a.colunas, rateio: rateioReboque });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
 
@@ -131,8 +133,8 @@ function PainelCusto() {
             rotulo="Categoria"
             todos="Todas"
             valor={categoria ?? TODOS}
-            opcoes={a.tipos.map((t) => ({ valor: t, rotulo: t }))}
-            aoMudar={(v) => alterar({ tipo: v === TODOS ? null : v })}
+            opcoes={a.categorias.map((c) => ({ valor: c, rotulo: c }))}
+            aoMudar={(v) => alterar({ cat: v === TODOS ? null : v })}
           />
         </div>
         <div className="mt-3 flex flex-wrap justify-between gap-x-4 gap-y-1 border-t border-border pt-3 text-[11px]">

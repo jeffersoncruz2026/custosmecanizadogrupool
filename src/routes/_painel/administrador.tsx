@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, GitCompareArrows, Settings, ShieldCheck, Truck, Upload } from "lucide-react";
+import { ArrowRight, GitCompareArrows, Settings, ShieldCheck, Tags, Truck, Upload } from "lucide-react";
 
 import { Cabecalho } from "@/components/analise";
 import { protegerAdministracao } from "@/lib/administrador";
@@ -21,6 +21,12 @@ export const Route = createFileRoute("/_painel/administrador")({
 });
 
 const FERRAMENTAS = [
+  {
+    to: "/categorias",
+    titulo: "Categorias",
+    descricao: "Classifique cada veículo numa categoria; quem não tiver fica como pendente de classificação.",
+    icone: Tags,
+  },
   {
     to: "/semirreboques",
     titulo: "Semirreboques e cavalos",

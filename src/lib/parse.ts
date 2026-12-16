@@ -253,3 +253,50 @@ export function parseKm(rows: Celula[][], mapa: { tipo: string; unidade: Unidade
     erro: null,
   };
 }
+
+export type CategoriaLinha = { codigo: string; nome: string; categoria: string };
+
+export type PreviaCategorias = {
+  itens: CategoriaLinha[];
+  /** Linhas com NOMECUSTO sem "M" + número. */
+  semCodigo: number;
+  /** Linhas sem categoria preenchida. */
+  semCategoria: number;
+  /** M que aparecem mais de uma vez com categorias diferentes; vale a última. */
+  conflitos: string[];
+  erro: string | null;
+};
+
+/** Lê a planilha de categorias (colunas NOMECUSTO e Categoria). */
+export function parseCategorias(rows: Celula[][]): PreviaCategorias {
+  const cabecalho = rows.slice(0, 10).findIndex((r) => r.some((c) => semAcento(txt(c) ?? "") === "nomecusto"));
+  const vazio = { itens: [], semCodigo: 0, semCategoria: 0, conflitos: [] };
+  if (cabecalho < 0) return { ...vazio, erro: "Cabeçalho com as colunas NOMECUSTO e Categoria não encontrado." };
+  const cab = rows[cabecalho]!.map((c) => semAcento(txt(c) ?? ""));
+  const iNome = cab.indexOf("nomecusto");
+  const iCategoria = cab.indexOf("categoria");
+  if (iCategoria < 0) return { ...vazio, erro: "Coluna Categoria não encontrada." };
+
+  const porCodigo = new Map<string, CategoriaLinha>();
+  const conflitos = new Set<string>();
+  let semCodigo = 0;
+  let semCategoria = 0;
+  for (const r of rows.slice(cabecalho + 1)) {
+    const nome = txt(r[iNome]);
+    const categoria = txt(r[iCategoria])?.replace(/\s+/g, " ");
+    if (!nome && !categoria) continue;
+    const codigo = extrairCodigo(nome);
+    if (!codigo) {
+      semCodigo++;
+      continue;
+    }
+    if (!categoria) {
+      semCategoria++;
+      continue;
+    }
+    const anterior = porCodigo.get(codigo);
+    if (anterior && anterior.categoria !== categoria) conflitos.add(codigo);
+    porCodigo.set(codigo, { codigo, nome: nome!.replace(/\s+/g, " "), categoria });
+  }
+  return { itens: [...porCodigo.values()], semCodigo, semCategoria, conflitos: [...conflitos], erro: null };
+}

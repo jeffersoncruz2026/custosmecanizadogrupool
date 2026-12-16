@@ -4,6 +4,30 @@ export type Unidade = "HORA" | "KM";
 
 export const MANUTENCAO = "Custo de Manutenção";
 export const SEM_MOVIMENTO = "Sem km/horas";
+/** Categoria de quem não está no cadastro de categorias. */
+export const PENDENTE_CLASSIFICACAO = "Pendente classificação";
+
+/**
+ * Categoria cadastrada para a máquina. O cadastro usa o M do custo (NOMECUSTO); quando a máquina
+ * vem de um vínculo manual, também vale a categoria de qualquer código de custo ligado a ela.
+ */
+export function categoriaDe(codigo: string, categorias: ReadonlyMap<string, string>, vinculos: Vinculo[] = []): string {
+  const direta = categorias.get(codigo);
+  if (direta) return direta;
+  for (const v of vinculos) {
+    if (v.codigo_km !== codigo) continue;
+    const ligada = categorias.get(v.codigo_custo);
+    if (ligada) return ligada;
+  }
+  return PENDENTE_CLASSIFICACAO;
+}
+
+/** Categorias em ordem alfabética, com a pendente por último. */
+export function ordenarCategorias(categorias: Iterable<string>): string[] {
+  return [...new Set(categorias)].sort((a, b) =>
+    a === PENDENTE_CLASSIFICACAO ? 1 : b === PENDENTE_CLASSIFICACAO ? -1 : a.localeCompare(b, "pt-BR"),
+  );
+}
 
 /** Custos já somados por máquina, coligada e despesa. */
 export type Agregado = {
@@ -63,6 +87,8 @@ export type MaquinaLinha = {
   codigoOriginal: string;
   maquina: string;
   tipo: string;
+  /** Categoria do cadastro de categorias, ou PENDENTE_CLASSIFICACAO. */
+  categoria: string;
   unidade: Unidade | null;
   quantidade: number | null;
   colunas: number[];
@@ -90,8 +116,10 @@ export function calcular(entrada: {
   vinculos: Vinculo[];
   colunas: ColunaVisao[];
   nomes?: Map<string, string>;
+  /** Categoria por M (cadastro de categorias). */
+  categorias?: ReadonlyMap<string, string>;
 }): Resultado {
-  const { agregados, movimentos, vinculos, colunas, nomes } = entrada;
+  const { agregados, movimentos, vinculos, colunas, nomes, categorias = new Map<string, string>() } = entrada;
   const n = colunas.length;
   const colunaDe = mapaColunas(colunas);
   const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
@@ -108,6 +136,7 @@ export function calcular(entrada: {
       codigoOriginal: m.codigo_original,
       maquina: m.maquina ?? "",
       tipo: m.tipo ?? "(sem tipo)",
+      categoria: PENDENTE_CLASSIFICACAO,
       unidade: m.unidade,
       quantidade: m.quantidade,
       colunas: new Array<number>(n).fill(0),
@@ -144,6 +173,7 @@ export function calcular(entrada: {
         codigoOriginal: codigo,
         maquina: nomes?.get(a.codigo) ?? `M${codigo}`,
         tipo: SEM_MOVIMENTO,
+        categoria: PENDENTE_CLASSIFICACAO,
         unidade: null,
         quantidade: null,
         colunas: new Array<number>(n).fill(0),
@@ -165,6 +195,7 @@ export function calcular(entrada: {
   }
 
   for (const l of mapa.values()) {
+    l.categoria = categoriaDe(l.codigo, categorias, vinculos);
     const q = l.quantidade;
     if (q != null && q > 0) {
       l.porUnidade = l.total / q;
@@ -276,7 +307,7 @@ export type ResumoPainel = {
 
 /**
  * Números do Painel de Custo. Sem categoria, o total é o custo do período (máquinas + rateio);
- * com categoria, é só o custo das máquinas daquele Tipo.
+ * com categoria, é só o custo das máquinas daquela categoria do cadastro.
  */
 export function resumoPainel(
   todas: MaquinaLinha[],
@@ -284,7 +315,7 @@ export function resumoPainel(
   nColunas: number,
   categoria: string | null,
 ): ResumoPainel {
-  const linhas = categoria ? todas.filter((l) => l.tipo === categoria) : todas;
+  const linhas = categoria ? todas.filter((l) => l.categoria === categoria) : todas;
   const t = totalizar(linhas, nColunas);
   const colunas = categoria ? t.colunas : t.colunas.map((v, i) => v + (rateio.colunas[i] ?? 0));
   const medias = mediasPorTipo(todas);

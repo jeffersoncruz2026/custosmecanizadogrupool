@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  PENDENTE_CLASSIFICACAO,
   acimaDaMedia,
   calcular,
+  categoriaDe,
+  ordenarCategorias,
   chaveItem,
   normalizarComplemento,
   detalharVeiculos,
@@ -14,7 +17,7 @@ import {
   type Agregado,
   type Movimento,
 } from "@/lib/calc";
-import { dataExcel, deveExcluir, extrairCodigo, parseCustos, parseKm } from "@/lib/parse";
+import { dataExcel, deveExcluir, extrairCodigo, parseCategorias, parseCustos, parseKm } from "@/lib/parse";
 
 const ag = (codigo: string | null, descricao: string, valor: number, extra: Partial<Agregado> = {}): Agregado => ({
   codigo,
@@ -222,6 +225,7 @@ describe("painel de custo", () => {
     movimentos: [mov("1", "Ônibus", "KM", 500), mov("2", "Caminhão", "KM", 100), mov("3", "Trator", "HORA", 10)],
     vinculos: [],
     colunas: padrao,
+    categorias: new Map([["1", "Ônibus"]]),
   });
 
   it("sem categoria, o total é máquinas + rateio e fecha com as colunas", () => {
@@ -232,7 +236,7 @@ describe("painel de custo", () => {
     expect(p.rateioNoTotal).toBe(true);
   });
 
-  it("com categoria, soma só as máquinas daquele Tipo, sem rateio", () => {
+  it("com categoria, soma só as máquinas daquela categoria do cadastro, sem rateio", () => {
     const p = resumoPainel(r.maquinas, r.rateio, padrao.length, "Ônibus");
     expect(p.maquinas).toBe(1);
     expect(p.total).toBe(400);
@@ -261,6 +265,7 @@ describe("painel de custo", () => {
       ],
       movimentos: [mov("1", "Ônibus", "KM", 500), mov("1", "Ônibus", "KM", 300)],
       vinculos: [],
+      categorias: new Map([["1", "Ônibus"]]),
       colunas: padrao,
     });
     const p = resumoPainel(acumulado.maquinas, acumulado.rateio, padrao.length, "Ônibus");
@@ -420,5 +425,57 @@ describe("tabela acompanha a visão salva", () => {
     const removidas = montar([]);
     expect(removidas[0]?.salarios).toBe(0);
     expect(removidas[0]?.custoManutencao).toBe(150);
+  });
+});
+
+describe("cadastro de categorias", () => {
+  it("lê NOMECUSTO e Categoria e tira o M do nome", () => {
+    const p = parseCategorias([
+      ["NOMECUSTO", "Categoria"],
+      ["M7105 - POLO TRACK", "Automóveis"],
+      ["M6985 ONIBUS VOLKSWAGEN", " Ônibus "],
+      ["SEM CODIGO", "Motos"],
+      ["M0863 - PULVERIZADOR", null],
+      ["M7105 - POLO TRACK", "Fiat Strada"],
+    ]);
+    expect(p.erro).toBeNull();
+    expect(p.itens).toEqual([
+      { codigo: "7105", nome: "M7105 - POLO TRACK", categoria: "Fiat Strada" },
+      { codigo: "6985", nome: "M6985 ONIBUS VOLKSWAGEN", categoria: "Ônibus" },
+    ]);
+    expect(p.semCodigo).toBe(1);
+    expect(p.semCategoria).toBe(1);
+    expect(p.conflitos).toEqual(["7105"]);
+  });
+
+  it("avisa quando a planilha não tem o cabeçalho", () => {
+    expect(parseCategorias([["A", "B"]]).erro).not.toBeNull();
+  });
+
+  it("quem não está no cadastro fica pendente; vínculo manual usa a categoria do código de custo", () => {
+    const cadastro = new Map([["10", "Motos"]]);
+    expect(categoriaDe("10", cadastro)).toBe("Motos");
+    expect(categoriaDe("99", cadastro)).toBe(PENDENTE_CLASSIFICACAO);
+    expect(categoriaDe("20", cadastro, [{ codigo_custo: "10", codigo_km: "20" }])).toBe("Motos");
+
+    const r = calcular({
+      agregados: [ag("1", "SEGUROS", 100), ag("2", "SEGUROS", 50)],
+      movimentos: [mov("1", "Ônibus", "KM", 10)],
+      vinculos: [],
+      colunas: padrao,
+      categorias: new Map([["1", "Ônibus"]]),
+    });
+    const porCodigo = new Map(r.maquinas.map((m) => [m.codigo, m.categoria]));
+    expect(porCodigo.get("1")).toBe("Ônibus");
+    expect(porCodigo.get("2")).toBe(PENDENTE_CLASSIFICACAO);
+  });
+
+  it("ordena as categorias com a pendente por último", () => {
+    expect(ordenarCategorias(["Ônibus", PENDENTE_CLASSIFICACAO, "Automóveis", "Motos", "Ônibus"])).toEqual([
+      "Automóveis",
+      "Motos",
+      "Ônibus",
+      PENDENTE_CLASSIFICACAO,
+    ]);
   });
 });
