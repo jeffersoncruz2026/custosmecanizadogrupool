@@ -536,7 +536,8 @@ export type RegistroPbev = {
  */
 export type StatusBenchmark = "automatico" | "validado" | "duvida" | "nao_encontrado" | "sem_benchmark";
 
-export type OrigemCombustivel = "abastecimentos" | "manual" | "registro";
+/** regra = flex sempre comparado com etanol. "abastecimentos" vem de bases antigas. */
+export type OrigemCombustivel = "abastecimentos" | "manual" | "registro" | "regra";
 
 export type BenchmarkVeiculo = {
   codigo: string;
@@ -571,7 +572,7 @@ export const BASE_BENCHMARK_VAZIA: BaseBenchmark = { atualizadoEm: null, documen
 export const DIAS_ATUALIZACAO_BENCHMARK = 30;
 
 /** Sobe quando as regras de identificação mudam, para a base ser refeita sem esperar 30 dias. */
-export const VERSAO_REGRAS_BENCHMARK = 2;
+export const VERSAO_REGRAS_BENCHMARK = 3;
 
 export function precisaAtualizarBenchmark(base: BaseBenchmark, agora: Date): boolean {
   if (!base.atualizadoEm || (base.versaoRegras ?? 1) < VERSAO_REGRAS_BENCHMARK) return true;
@@ -753,11 +754,12 @@ export function combustivelDosAbastecimentos(linhas: { nomeproduto: string | nul
   return { combustivel: participacao >= PARTICIPACAO_COMBUSTIVEL ? combustivel : null, participacao, litros: total };
 }
 
-/** Combustível do registro a comparar: o do registro, ou o abastecido quando o registro é Flex. */
-export function combustivelParaComparar(registro: RegistroPbev, abastecido: Combustivel | null): Combustivel | null {
+/** Combustível do registro a comparar: diesel, etanol para flex (sempre) ou o único do registro. */
+export function combustivelParaComparar(registro: RegistroPbev): Combustivel | null {
   const c = normalizarTexto(registro.combustivel);
   if (c.includes("DIESEL")) return "diesel";
-  if (c.includes("FLEX")) return abastecido === "gasolina" || abastecido === "etanol" ? abastecido : null;
+  // Regra do dono: veículo leve flex é sempre comparado com o valor oficial do etanol.
+  if (c.includes("FLEX")) return "etanol";
   if (c.includes("ETANOL") || c.includes("ALCOOL")) return "etanol";
   if (c.includes("GASOLINA")) return "gasolina";
   return null;

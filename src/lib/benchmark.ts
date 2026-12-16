@@ -157,18 +157,17 @@ async function identificar(v: VeiculoParaBenchmark, abastecido: Combustivel | nu
     return { ...base, status: id.status, registro: null, candidatos: id.candidatos, motivo: id.motivo } satisfies BenchmarkVeiculo;
   }
   // Automático ou sugestão (dúvida): o combustível vem do registro ou dos abastecimentos.
-  return comCombustivel({ ...base, status: id.status, registro: id.registro, candidatos: id.candidatos, motivo: id.motivo }, abastecido);
+  return comCombustivel({ ...base, status: id.status, registro: id.registro, candidatos: id.candidatos, motivo: id.motivo });
 }
 
 /** Define o combustível comparado; sem ele, o veículo fica em dúvida. */
-function comCombustivel(v: BenchmarkVeiculo, abastecido: Combustivel | null): BenchmarkVeiculo {
+function comCombustivel(v: BenchmarkVeiculo): BenchmarkVeiculo {
   if (!v.registro) return v;
-  if (v.origemCombustivel === "manual" && v.combustivel) return v;
-  const combustivel = combustivelParaComparar(v.registro, abastecido);
-  if (combustivel) {
-    const flex = v.registro.combustivel.toUpperCase().includes("FLEX");
-    return { ...v, combustivel, origemCombustivel: flex ? "abastecimentos" : "registro" };
-  }
+  const flex = v.registro.combustivel.toUpperCase().includes("FLEX");
+  // Flex é sempre etanol, mesmo se alguém escolheu outro combustível antes.
+  if (!flex && v.origemCombustivel === "manual" && v.combustivel) return v;
+  const combustivel = combustivelParaComparar(v.registro);
+  if (combustivel) return { ...v, combustivel, origemCombustivel: flex ? "regra" : "registro" };
   if (v.status === "validado") return { ...v, combustivel: null, origemCombustivel: null, motivo: "Escolha o combustível usado." };
   return {
     ...v,
@@ -176,7 +175,7 @@ function comCombustivel(v: BenchmarkVeiculo, abastecido: Combustivel | null): Be
     combustivel: null,
     origemCombustivel: null,
     candidatos: v.candidatos.length > 0 ? v.candidatos : [v.registro],
-    motivo: [v.motivo, "Veículo flex sem combustível predominante nos abastecimentos (gasolina ou etanol)."].filter(Boolean).join(" "),
+    motivo: [v.motivo, "O registro não informa o combustível; escolha na validação."].filter(Boolean).join(" "),
   };
 }
 
@@ -205,7 +204,7 @@ export async function atualizarBaseBenchmark(
         const registros = await registrosDaConfiguracao(anterior.registro.vehicleId);
         const registro = registros.find((r) => r.id === anterior.registro!.id);
         resultado[v.codigo] = registro
-          ? comCombustivel({ ...anterior, registro, motivo: null, combustivelAbastecido: abastecido, atualizadoEm: agora }, abastecido)
+          ? comCombustivel({ ...anterior, registro, motivo: null, combustivelAbastecido: abastecido, atualizadoEm: agora })
           : { ...anterior, motivo: "O registro validado não está mais na API; valores da última atualização." };
       } else resultado[v.codigo] = await identificar(v, abastecido, cache, agora);
     } catch (e) {

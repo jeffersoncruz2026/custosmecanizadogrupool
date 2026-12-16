@@ -60,8 +60,7 @@ export function CustosVeiculos({
             Benchmark de Consumo: valores oficiais das tabelas PBEV/INMETRO (urbano e rodoviário), obtidos pela API ConsumoCarros e guardados no
             banco
             {benchmarkAtualizadoEm ? ` (atualizado em ${new Date(benchmarkAtualizadoEm).toLocaleDateString("pt-BR")})` : " (ainda não atualizado)"}.
-            Veículo flex é comparado com o valor oficial do combustível que mais abasteceu (gasolina ou etanol). Diferença positiva = rende mais
-            que a tabela.
+            Veículo leve flex é sempre comparado com o valor oficial do etanol. Diferença positiva = rende mais que a tabela.
           </span>
         </p>
       </div>

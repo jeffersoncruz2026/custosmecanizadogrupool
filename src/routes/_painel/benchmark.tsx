@@ -211,7 +211,7 @@ function Benchmark() {
                             <span className="text-muted-foreground">
                               {r.motor} · {r.transmissao ?? "—"} · {r.combustivel} · tabela {r.anoTabela}
                               {l.b?.combustivel && ` · comparado: ${l.b.combustivel}`}
-                              {l.b?.origemCombustivel === "abastecimentos" && " (abastecimentos)"}
+                              {l.b?.origemCombustivel === "regra" && " (regra: flex = etanol)"}
                               {l.b?.origemCombustivel === "manual" && " (manual)"}
                               {!l.b?.combustivel && l.b?.combustivelAbastecido && ` · abastecido: ${l.b.combustivelAbastecido}`}
                             </span>
@@ -358,8 +358,7 @@ function ValidarVeiculo({
 
   async function escolher(r: RegistroPbev) {
     setEscolhido(r);
-    const sugerido = combustivelParaComparar(r, combustivel);
-    setCombustivel(sugerido ?? (r.combustivel.toUpperCase().includes("FLEX") ? combustivel : null));
+    setCombustivel(combustivelParaComparar(r) ?? combustivel);
     try {
       setAnos((await registrosDaConfiguracao(r.vehicleId)).sort((x, y) => y.anoTabela - x.anoTabela));
     } catch {
@@ -380,8 +379,8 @@ function ValidarVeiculo({
     }
   }
 
-  const flex = escolhido?.combustivel.toUpperCase().includes("FLEX") ?? false;
-  const combustivelFixo = escolhido && !flex ? combustivelParaComparar(escolhido, null) : null;
+  // Flex é sempre etanol; diesel e combustível único vêm do registro. Só escolhe à mão quando o registro não diz.
+  const combustivelFixo = escolhido ? combustivelParaComparar(escolhido) : null;
   const combustivelFinal = combustivelFixo ?? combustivel;
   const valores = escolhido && combustivelFinal ? escolhido.consumo[combustivelFinal] : undefined;
 

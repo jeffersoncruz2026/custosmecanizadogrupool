@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   PENDENTE_CLASSIFICACAO,
+  VERSAO_REGRAS_BENCHMARK,
   benchmarkDaLinha,
   combustivelDosAbastecimentos,
   combustivelParaComparar,
@@ -658,9 +659,12 @@ describe("benchmark de consumo", () => {
     expect(combustivelDosAbastecimentos([{ nomeproduto: "GASOLINA", quantidade: 60 }, { nomeproduto: "ALCOOL", quantidade: 40 }]).combustivel).toBeNull();
     expect(combustivelDosAbastecimentos([{ nomeproduto: "OLEO DIESEL S10", quantidade: 50 }, { nomeproduto: "ARLA 32", quantidade: 40 }]).combustivel).toBe("diesel");
     expect(combustivelDosAbastecimentos([]).combustivel).toBeNull();
-    expect(combustivelParaComparar(reg("f"), "etanol")).toBe("etanol");
-    expect(combustivelParaComparar(reg("f"), null)).toBeNull();
-    expect(combustivelParaComparar(reg("d", { combustivel: "Diesel" }), null)).toBe("diesel");
+  });
+
+  it("veículo leve flex é sempre comparado com etanol; diesel e gasolina pura seguem o registro", () => {
+    expect(combustivelParaComparar(reg("f"))).toBe("etanol");
+    expect(combustivelParaComparar(reg("d", { combustivel: "Diesel" }))).toBe("diesel");
+    expect(combustivelParaComparar(reg("g", { combustivel: "Gasolina" }))).toBe("gasolina");
   });
 
   it("compara o real com cidade e estrada, só para identificação automática ou validada", () => {
@@ -698,7 +702,7 @@ describe("benchmark de consumo", () => {
 
   it("atualiza a cada 30 dias e não perde validação feita durante a atualização", () => {
     expect(precisaAtualizarBenchmark({ atualizadoEm: null, documentos: [], veiculos: {} }, new Date())).toBe(true);
-    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", versaoRegras: 2, documentos: [], veiculos: {} }, new Date("2026-01-20T00:00:00Z"))).toBe(false);
+    expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", versaoRegras: VERSAO_REGRAS_BENCHMARK, documentos: [], veiculos: {} }, new Date("2026-01-20T00:00:00Z"))).toBe(false);
     // Base gerada por regras antigas é refeita sem esperar 30 dias.
     expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-01-02T00:00:00Z"))).toBe(true);
     expect(precisaAtualizarBenchmark({ atualizadoEm: "2026-01-01T00:00:00Z", documentos: [], veiculos: {} }, new Date("2026-02-01T00:00:00Z"))).toBe(true);
