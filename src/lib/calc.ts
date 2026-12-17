@@ -532,9 +532,10 @@ export type RegistroPbev = {
 
 /**
  * automatico: identificado sem ambiguidade; validado: confirmado à mão; duvida: precisa de validação;
- * nao_encontrado: a tabela PBEV não tem o modelo; sem_benchmark: excluído à mão (ex.: caminhão, ônibus).
+ * nao_encontrado: a tabela PBEV não tem o modelo; sem_benchmark: excluído à mão (ex.: ônibus);
+ * manual: referência informada à mão com a fonte (ex.: ficha técnica de caminhão, fora da PBEV).
  */
-export type StatusBenchmark = "automatico" | "validado" | "duvida" | "nao_encontrado" | "sem_benchmark";
+export type StatusBenchmark = "automatico" | "validado" | "duvida" | "nao_encontrado" | "sem_benchmark" | "manual";
 
 /** regra = flex sempre comparado com etanol. "abastecimentos" vem de bases antigas. */
 export type OrigemCombustivel = "abastecimentos" | "manual" | "registro" | "regra";
@@ -765,6 +766,68 @@ export function combustivelParaComparar(registro: RegistroPbev): Combustivel | n
   return null;
 }
 
+// Referência manual: para veículos fora da PBEV (caminhões pesados). Os valores são os que a pessoa
+// informou, com a fonte; nada é calculado ou estimado aqui.
+
+export const PREFIXO_REFERENCIA_MANUAL = "manual:";
+export const FONTE_REFERENCIA_MANUAL = "Referência manual";
+
+export type ReferenciaManual = {
+  cidade: number | null;
+  estrada: number | null;
+  combustivel: Combustivel;
+  /** Documento de onde o valor saiu (ex.: ficha técnica do fabricante, teste de frota). Obrigatório. */
+  fonte: string;
+  url: string | null;
+};
+
+export const ehReferenciaManual = (r: Pick<RegistroPbev, "id">) => r.id.startsWith(PREFIXO_REFERENCIA_MANUAL);
+
+/** Erro que impede gravar a referência, ou null se ela pode ser gravada. */
+export function validarReferenciaManual(ref: ReferenciaManual): string | null {
+  if (ref.cidade == null && ref.estrada == null) return "Informe o km/L de cidade, de estrada ou dos dois.";
+  for (const v of [ref.cidade, ref.estrada]) {
+    if (v != null && (!Number.isFinite(v) || v <= 0 || v > 100)) return "O km/L deve ser maior que zero e até 100.";
+  }
+  if (ref.fonte.trim().length < 3) return "Informe a fonte do valor (ex.: ficha técnica do fabricante).";
+  if (ref.url && !/^https?:\/\/\S+$/i.test(ref.url.trim())) return "O link da fonte deve começar com http:// ou https://.";
+  return null;
+}
+
+/** Registro no formato dos oficiais, para a referência manual aparecer nas mesmas colunas do relatório. */
+export function registroDaReferencia(codigo: string, descricao: string, ref: ReferenciaManual, agora: string): RegistroPbev {
+  const url = ref.url?.trim() || null;
+  return {
+    id: `${PREFIXO_REFERENCIA_MANUAL}${codigo}`,
+    vehicleId: `${PREFIXO_REFERENCIA_MANUAL}${codigo}`,
+    marca: "",
+    modelo: descricao,
+    versao: "",
+    motor: "",
+    transmissao: null,
+    combustivel: ref.combustivel === "diesel" ? "Diesel" : ref.combustivel === "etanol" ? "Etanol" : "Gasolina",
+    categoria: null,
+    anoTabela: Number(agora.slice(0, 4)) || new Date().getFullYear(),
+    anoModelo: null,
+    consumo: { [ref.combustivel]: { cidade: ref.cidade, estrada: ref.estrada } },
+    fonte: { nome: FONTE_REFERENCIA_MANUAL, documento: ref.fonte.trim(), url, atualizadoEm: agora, pagina: null, linha: null, importadoEm: agora },
+  };
+}
+
+/** Grava a referência manual no veículo; a atualização automática não mexe nela. */
+export function aplicarReferenciaManual(atual: BenchmarkVeiculo, ref: ReferenciaManual, agora: string): BenchmarkVeiculo {
+  return {
+    ...atual,
+    status: "manual",
+    registro: registroDaReferencia(atual.codigo, atual.descricao, ref, agora),
+    candidatos: [],
+    combustivel: ref.combustivel,
+    origemCombustivel: "manual",
+    motivo: null,
+    atualizadoEm: agora,
+  };
+}
+
 /** Diferença do real para o benchmark, em %: positivo = rende mais que a tabela. */
 export function diferencaPercentual(real: number | null, benchmark: number | null): number | null {
   if (real == null || benchmark == null || benchmark <= 0) return null;
@@ -772,8 +835,8 @@ export function diferencaPercentual(real: number | null, benchmark: number | nul
 }
 
 export type BenchmarkLinha = {
-  /** sugerido = melhor candidato de uma identificação em dúvida, ainda a validar. */
-  status: "automatico" | "validado" | "sugerido";
+  /** sugerido = melhor candidato de uma identificação em dúvida, ainda a validar; manual = referência informada com fonte. */
+  status: "automatico" | "validado" | "sugerido" | "manual";
   combustivel: Combustivel;
   cidade: number | null;
   estrada: number | null;
@@ -788,7 +851,7 @@ export type BenchmarkLinha = {
  */
 export function benchmarkDaLinha(consumoReal: number | null, b: BenchmarkVeiculo | undefined): BenchmarkLinha | null {
   if (!b || !b.registro || !b.combustivel) return null;
-  if (b.status !== "automatico" && b.status !== "validado" && b.status !== "duvida") return null;
+  if (b.status !== "automatico" && b.status !== "validado" && b.status !== "duvida" && b.status !== "manual") return null;
   const valores = b.registro.consumo[b.combustivel];
   if (!valores || (valores.cidade == null && valores.estrada == null)) return null;
   return {

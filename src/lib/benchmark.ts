@@ -181,7 +181,7 @@ function comCombustivel(v: BenchmarkVeiculo): BenchmarkVeiculo {
 
 /**
  * Atualiza a base: identifica de novo os veículos automáticos, em dúvida ou não encontrados,
- * e relê os valores dos validados no mesmo registro. Exclusões manuais ficam como estão.
+ * e relê os valores dos validados no mesmo registro. Exclusões e referências manuais ficam como estão.
  */
 export async function atualizarBaseBenchmark(
   atual: BaseBenchmark,
@@ -199,7 +199,8 @@ export async function atualizarBaseBenchmark(
     const anterior = atual.veiculos[v.codigo];
     const abastecido = abastecidos.get(v.codigo) ?? null;
     try {
-      if (anterior?.status === "sem_benchmark") resultado[v.codigo] = anterior;
+      // Exclusões e referências manuais ficam como a pessoa deixou.
+      if (anterior?.status === "sem_benchmark" || anterior?.status === "manual") resultado[v.codigo] = anterior;
       else if (anterior?.status === "validado" && anterior.registro) {
         const registros = await registrosDaConfiguracao(anterior.registro.vehicleId);
         const registro = registros.find((r) => r.id === anterior.registro!.id);

@@ -60,7 +60,8 @@ export function CustosVeiculos({
             Benchmark de Consumo: valores oficiais das tabelas PBEV/INMETRO (urbano e rodoviário), obtidos pela API ConsumoCarros e guardados no
             banco
             {benchmarkAtualizadoEm ? ` (atualizado em ${new Date(benchmarkAtualizadoEm).toLocaleDateString("pt-BR")})` : " (ainda não atualizado)"}.
-            Veículo leve flex é sempre comparado com o valor oficial do etanol. Diferença positiva = rende mais que a tabela.
+            Veículo leve flex é sempre comparado com o valor oficial do etanol. Veículos fora da PBEV (ex.: caminhões) usam a referência
+            manual cadastrada com fonte. Diferença positiva = rende mais que a referência.
           </span>
         </p>
       </div>
@@ -152,6 +153,7 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
     );
   }
   const r = b.registro;
+  if (b.status === "manual") return <ColunasReferenciaManual b={b} cor={(v) => (v == null ? "" : v < 0 ? "text-destructive" : "text-primary")} />;
   const referencia = [r.fonte.pagina != null ? `p. ${r.fonte.pagina}` : null, r.fonte.linha != null ? `linha ${r.fonte.linha}` : null]
     .filter(Boolean)
     .join(", ");
@@ -186,6 +188,30 @@ function ColunasBenchmark({ b }: { b: BenchmarkLinha | null }) {
           {b.status === "validado" ? " · validado" : b.status === "automatico" ? " · automático" : ""}
         </span>
         {b.status === "sugerido" && <span className="block text-[10px] font-medium text-warning-foreground">sugerido · validar</span>}
+      </td>
+    </>
+  );
+}
+
+/** Referência informada à mão (veículo fora da PBEV), com a fonte que a pessoa registrou. */
+function ColunasReferenciaManual({ b, cor }: { b: BenchmarkLinha; cor: (v: number | null) => string }) {
+  const r = b.registro;
+  const detalhe = [`Referência manual (fora da tabela PBEV/INMETRO)`, `Fonte: ${r.fonte.documento}`, `Combustível comparado: ${NOME_COMBUSTIVEL[b.combustivel]}`].join("\n");
+  return (
+    <>
+      <ValorBenchmark valor={b.cidade} combustivel={b.combustivel} />
+      <ValorBenchmark valor={b.estrada} combustivel={b.combustivel} />
+      <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difCidade)}`}>{percentual(b.difCidade)}</td>
+      <td className={`px-2 py-1.5 text-right whitespace-nowrap tabular-nums ${cor(b.difEstrada)}`}>{percentual(b.difEstrada)}</td>
+      <td className="px-2 py-1.5 text-right whitespace-nowrap" title={detalhe}>
+        {r.fonte.url ? (
+          <a href={r.fonte.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+            {r.fonte.nome}
+          </a>
+        ) : (
+          r.fonte.nome
+        )}
+        <span className="block max-w-48 truncate text-[10px] text-muted-foreground">{r.fonte.documento}</span>
       </td>
     </>
   );

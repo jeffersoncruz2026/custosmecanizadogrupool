@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import {
   PENDENTE_CLASSIFICACAO,
   VERSAO_REGRAS_BENCHMARK,
+  aplicarReferenciaManual,
+  ehReferenciaManual,
+  validarReferenciaManual,
   benchmarkDaLinha,
   combustivelDosAbastecimentos,
   combustivelParaComparar,
@@ -682,6 +685,32 @@ describe("benchmark de consumo", () => {
     expect(benchmarkDaLinha(14.4, { ...b, status: "nao_encontrado" })).toBeNull();
     expect(benchmarkDaLinha(14.4, { ...b, status: "duvida", combustivel: null })).toBeNull();
     expect(benchmarkDaLinha(14.4, { ...b, combustivel: "diesel" })).toBeNull();
+  });
+
+  it("referência manual exige valor e fonte e aparece como manual, com os valores informados", () => {
+    const ref = { cidade: null, estrada: 2.4, combustivel: "diesel" as const, fonte: "Ficha técnica Actros 2651", url: null };
+    expect(validarReferenciaManual(ref)).toBeNull();
+    expect(validarReferenciaManual({ ...ref, estrada: null })).not.toBeNull();
+    expect(validarReferenciaManual({ ...ref, estrada: 0 })).not.toBeNull();
+    expect(validarReferenciaManual({ ...ref, estrada: Number.NaN })).not.toBeNull();
+    expect(validarReferenciaManual({ ...ref, fonte: " " })).not.toBeNull();
+    expect(validarReferenciaManual({ ...ref, url: "site.com" })).not.toBeNull();
+    expect(validarReferenciaManual({ ...ref, url: "https://site.com/ficha.pdf" })).toBeNull();
+
+    const atual: BenchmarkVeiculo = {
+      codigo: "7", descricao: "CAMINHÃO MERCEDES-BENZ ACTROS 2651", status: "nao_encontrado", registro: null, candidatos: [],
+      combustivel: null, origemCombustivel: null, motivo: "Não encontrado", atualizadoEm: "2026-01-01T00:00:00Z",
+    };
+    const v = aplicarReferenciaManual(atual, ref, "2026-12-17T10:00:00Z");
+    expect(v.status).toBe("manual");
+    expect(ehReferenciaManual(v.registro!)).toBe(true);
+    expect(v.registro!.fonte.documento).toBe("Ficha técnica Actros 2651");
+    const linha = benchmarkDaLinha(2.64, v)!;
+    expect(linha.status).toBe("manual");
+    expect(linha.cidade).toBeNull();
+    expect(linha.estrada).toBe(2.4);
+    expect(linha.difEstrada).toBeCloseTo(10);
+    expect(linha.difCidade).toBeNull();
   });
 
   it("anexa o benchmark só a quem roda em km", () => {

@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, ExternalLink, RefreshCw, Search, Undo2, X } from "lucide-react";
+import { Check, ExternalLink, PencilLine, RefreshCw, Search, Undo2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,9 +25,13 @@ import {
 } from "@/lib/benchmark";
 import {
   DIAS_ATUALIZACAO_BENCHMARK,
+  aplicarReferenciaManual,
   combustivelParaComparar,
+  ehReferenciaManual,
+  validarReferenciaManual,
   type BenchmarkVeiculo,
   type Combustivel,
+  type ReferenciaManual,
   type RegistroPbev,
   type StatusBenchmark,
 } from "@/lib/calc";
@@ -57,6 +61,7 @@ type StatusTela = StatusBenchmark | "pendente";
 
 const STATUS: Record<StatusTela, { rotulo: string; classe: string }> = {
   validado: { rotulo: "Validado", classe: "border-primary text-primary" },
+  manual: { rotulo: "Referência manual", classe: "border-primary text-primary" },
   automatico: { rotulo: "Automático", classe: "border-primary/50 text-primary" },
   duvida: { rotulo: "Sugerido · validar", classe: "border-destructive text-destructive" },
   nao_encontrado: { rotulo: "Não encontrado", classe: "text-muted-foreground" },
@@ -83,6 +88,7 @@ function Benchmark() {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<StatusTela | "todos">("todos");
   const [editando, setEditando] = useState<Linha | null>(null);
+  const [referenciando, setReferenciando] = useState<Linha | null>(null);
 
   const linhas = useMemo<Linha[]>(() => {
     const porCodigo = new Map<string, Linha>();
@@ -143,18 +149,25 @@ function Benchmark() {
         <Indicador
           rotulo="Com benchmark no relatório"
           valor={fmtNum(comValor)}
-          detalhe={`${fmtNum(conta("validado"))} validados · ${fmtNum(sugeridos)} sugeridos`}
+          detalhe={`${fmtNum(conta("validado"))} validados · ${fmtNum(conta("manual"))} manuais · ${fmtNum(sugeridos)} sugeridos`}
           destaque
         />
         <div className={cn("rounded-lg", conta("duvida") > 0 && "ring-2 ring-destructive")}>
           <Indicador rotulo="Validar identificação" valor={fmtNum(conta("duvida"))} detalhe="Mais de uma versão possível; a sugestão já aparece" />
         </div>
-        <Indicador rotulo="Fora da tabela PBEV" valor={fmtNum(conta("nao_encontrado") + conta("sem_benchmark"))} detalhe="Ex.: caminhões, ônibus, motos" />
+        <Indicador
+          rotulo="Fora da tabela PBEV"
+          valor={fmtNum(conta("nao_encontrado") + conta("sem_benchmark"))}
+          detalhe="Ex.: caminhões, ônibus. Use a referência manual com fonte"
+        />
         <Indicador rotulo="Próxima atualização" valor={proxima ? dataBr(proxima) : "Ao abrir"} detalhe={`Automática a cada ${DIAS_ATUALIZACAO_BENCHMARK} dias`} />
       </section>
 
       <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <Painel titulo="Veículos" descricao="Confirme a identificação automática ou escolha o registro oficial quando houver dúvida.">
+        <Painel
+          titulo="Veículos"
+          descricao="Confirme a identificação automática ou escolha o registro oficial quando houver dúvida. Para veículos fora da PBEV (ex.: caminhões), informe a referência manual com a fonte."
+        >
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <div className="relative min-w-56 flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -203,7 +216,14 @@ function Benchmark() {
                         {l.b?.motivo && <span className="mt-1 block max-w-56 text-[11px] text-muted-foreground">{l.b.motivo}</span>}
                       </TableCell>
                       <TableCell className="text-xs">
-                        {r ? (
+                        {r && ehReferenciaManual(r) ? (
+                          <>
+                            <span className="block font-medium">{r.fonte.documento}</span>
+                            <span className="text-muted-foreground">
+                              Informado em {dataBr(r.fonte.atualizadoEm)} · comparado: {l.b?.combustivel}
+                            </span>
+                          </>
+                        ) : r ? (
                           <>
                             <span className="block font-medium">
                               {r.marca} {r.modelo} {r.versao}
@@ -230,7 +250,18 @@ function Benchmark() {
                               <Check className="size-4" />
                             </Button>
                           )}
-                          {l.status !== "pendente" && (
+                          {l.b && (
+                            <Button
+                              size="icon"
+                              variant={l.status === "nao_encontrado" || l.status === "sem_benchmark" ? "outline" : "ghost"}
+                              title="Referência manual (veículo fora da PBEV, ex.: caminhão)"
+                              aria-label={`Referência manual M${l.codigo}`}
+                              onClick={() => setReferenciando(l)}
+                            >
+                              <PencilLine className="size-4" />
+                            </Button>
+                          )}
+                          {l.status !== "pendente" && l.status !== "manual" && (
                             <Button size="sm" variant={l.status === "duvida" ? "default" : "outline"} onClick={() => setEditando(l)}>
                               {l.status === "duvida" ? "Validar" : "Alterar"}
                             </Button>
@@ -240,7 +271,7 @@ function Benchmark() {
                               <X className="size-4" />
                             </Button>
                           )}
-                          {l.b && (l.status === "sem_benchmark" || l.status === "validado") && (
+                          {l.b && (l.status === "sem_benchmark" || l.status === "validado" || l.status === "manual") && (
                             <Button size="icon" variant="ghost" title="Identificar de novo na próxima atualização" aria-label={`Reabrir M${l.codigo}`} onClick={() => void gravar([reabrir(l.b!)], `M${l.codigo} reaberto.`)}>
                               <Undo2 className="size-4" />
                             </Button>
@@ -300,6 +331,18 @@ function Benchmark() {
         </Painel>
       </div>
 
+      {referenciando?.b && (
+        <ReferenciaManualDialogo
+          linha={referenciando as Linha & { b: BenchmarkVeiculo }}
+          todas={linhas}
+          aoFechar={() => setReferenciando(null)}
+          aoSalvar={async (alterados, msg) => {
+            await gravar(alterados, msg);
+            setReferenciando(null);
+          }}
+        />
+      )}
+
       {editando?.b && (
         <ValidarVeiculo
           linha={editando as Linha & { b: BenchmarkVeiculo }}
@@ -316,6 +359,20 @@ function Benchmark() {
 }
 
 function FonteRegistro({ r }: { r: RegistroPbev }) {
+  if (ehReferenciaManual(r)) {
+    return (
+      <span title={r.fonte.documento}>
+        {r.fonte.url ? (
+          <a href={r.fonte.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+            {r.fonte.nome}
+          </a>
+        ) : (
+          r.fonte.nome
+        )}
+        <span className="block max-w-48 truncate text-muted-foreground">{r.fonte.documento}</span>
+      </span>
+    );
+  }
   const ref = [r.fonte.pagina != null ? `p. ${r.fonte.pagina}` : null, r.fonte.linha != null ? `linha ${r.fonte.linha}` : null].filter(Boolean).join(", ");
   return (
     <span title={r.fonte.documento}>
@@ -510,6 +567,130 @@ function ValidarVeiculo({
             Validar
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const numeroDigitado = (t: string): number | null => {
+  const limpo = t.trim().replace(",", ".");
+  return limpo === "" ? null : Number(limpo);
+};
+
+/** Referência informada à mão, com fonte obrigatória, para veículos que a PBEV não cobre. */
+function ReferenciaManualDialogo({
+  linha,
+  todas,
+  aoFechar,
+  aoSalvar,
+}: {
+  linha: Linha & { b: BenchmarkVeiculo };
+  todas: Linha[];
+  aoFechar: () => void;
+  aoSalvar: (alterados: BenchmarkVeiculo[], mensagem: string) => Promise<void>;
+}) {
+  const atual = linha.b.status === "manual" && linha.b.registro ? linha.b.registro : null;
+  const valoresAtuais = atual && linha.b.combustivel ? atual.consumo[linha.b.combustivel] : undefined;
+  const sugerido: Combustivel = linha.b.combustivel ?? linha.b.combustivelAbastecido ?? "diesel";
+  const [combustivel, setCombustivel] = useState<Combustivel>(sugerido);
+  const [cidade, setCidade] = useState(valoresAtuais?.cidade != null ? String(valoresAtuais.cidade).replace(".", ",") : "");
+  const [estrada, setEstrada] = useState(valoresAtuais?.estrada != null ? String(valoresAtuais.estrada).replace(".", ",") : "");
+  const [fonte, setFonte] = useState(atual?.fonte.documento ?? "");
+  const [url, setUrl] = useState(atual?.fonte.url ?? "");
+  const iguais = todas.filter((l) => l.codigo !== linha.codigo && l.b && chaveDescricao(l.nome) === chaveDescricao(linha.nome));
+  const [aplicarIguais, setAplicarIguais] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+
+  const ref: ReferenciaManual = { cidade: numeroDigitado(cidade), estrada: numeroDigitado(estrada), combustivel, fonte, url: url.trim() || null };
+  const erro = validarReferenciaManual(ref);
+
+  async function salvar() {
+    if (erro) return;
+    setSalvando(true);
+    const agora = new Date().toISOString();
+    const alvo = [linha, ...(aplicarIguais ? iguais : [])];
+    await aoSalvar(
+      alvo.map((l) => aplicarReferenciaManual(l.b!, ref, agora)),
+      alvo.length > 1 ? `Referência gravada em ${alvo.length} veículos.` : `Referência de M${linha.codigo} gravada.`,
+    );
+    setSalvando(false);
+  }
+
+  return (
+    <Dialog open onOpenChange={(aberto) => !aberto && aoFechar()}>
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-auto">
+        <DialogHeader>
+          <DialogTitle>
+            Referência manual · M{linha.codigo} · <span className="uppercase">{linha.nome}</span>
+          </DialogTitle>
+          <DialogDescription>
+            Para veículos que a tabela PBEV/INMETRO não cobre, como caminhões pesados. Informe o km/L publicado por uma fonte que você possa
+            mostrar (ficha técnica do fabricante, teste de frota) e o documento de origem. O relatório mostra o valor como &quot;referência
+            manual&quot;, separado do oficial.
+          </DialogDescription>
+        </DialogHeader>
+
+        <form
+          className="grid gap-4 sm:grid-cols-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void salvar();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-combustivel">Combustível</Label>
+            <Select value={combustivel} onValueChange={(v) => setCombustivel(v as Combustivel)}>
+              <SelectTrigger id="ref-combustivel">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {COMBUSTIVEIS.map((c) => (
+                  <SelectItem key={c} value={c}>
+                    {c}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-cidade">Cidade (km/L)</Label>
+            <Input id="ref-cidade" inputMode="decimal" value={cidade} onChange={(e) => setCidade(e.target.value)} placeholder="ex.: 2,1" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="ref-estrada">Estrada (km/L)</Label>
+            <Input id="ref-estrada" inputMode="decimal" value={estrada} onChange={(e) => setEstrada(e.target.value)} placeholder="ex.: 2,5" />
+          </div>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor="ref-fonte">Fonte do valor</Label>
+            <Input
+              id="ref-fonte"
+              value={fonte}
+              onChange={(e) => setFonte(e.target.value)}
+              placeholder="ex.: Ficha técnica Mercedes-Benz Actros 2651 6x4, 2024"
+            />
+          </div>
+          <div className="space-y-1.5 sm:col-span-3">
+            <Label htmlFor="ref-url">Link da fonte (opcional)</Label>
+            <Input id="ref-url" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" />
+          </div>
+          {iguais.length > 0 && (
+            <div className="flex items-start gap-2 sm:col-span-3">
+              <Checkbox id="ref-iguais" checked={aplicarIguais} onCheckedChange={(v) => setAplicarIguais(v === true)} />
+              <Label htmlFor="ref-iguais" className="leading-snug">
+                Aplicar também aos {iguais.length} veículos com a mesma descrição ({iguais.map((l) => `M${l.codigo}`).join(", ")})
+              </Label>
+            </div>
+          )}
+          {erro && (cidade || estrada || fonte) && <p className="text-sm text-destructive sm:col-span-3">{erro}</p>}
+          <DialogFooter className="sm:col-span-3">
+            <Button type="button" variant="outline" onClick={aoFechar}>
+              Cancelar
+            </Button>
+            <Button type="submit" disabled={!!erro || salvando}>
+              Gravar referência
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
