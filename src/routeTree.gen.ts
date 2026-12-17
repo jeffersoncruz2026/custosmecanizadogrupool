@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as PainelRouteRouteImport } from './routes/_painel/route'
+import { Route as LoginRouteImport } from './routes/login'
 import { Route as PainelAdministradorRouteImport } from './routes/_painel/administrador'
 import { Route as PainelBenchmarkRouteImport } from './routes/_painel/benchmark'
 import { Route as PainelCategoriasRouteImport } from './routes/_painel/categorias'
@@ -33,6 +34,11 @@ const IndexRoute = IndexRouteImport.update({
 } as any)
 const PainelRouteRoute = PainelRouteRouteImport.update({
   id: '/_painel',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PainelAdministradorRoute = PainelAdministradorRouteImport.update({
@@ -108,6 +114,7 @@ const PainelMaquinasCodigoRoute = PainelMaquinasCodigoRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
   '/administrador': typeof PainelAdministradorRoute
   '/benchmark': typeof PainelBenchmarkRoute
   '/categorias': typeof PainelCategoriasRoute
@@ -125,6 +132,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
   '/administrador': typeof PainelAdministradorRoute
   '/benchmark': typeof PainelBenchmarkRoute
   '/categorias': typeof PainelCategoriasRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_painel': typeof PainelRouteRouteWithChildren
+  '/login': typeof LoginRoute
   '/_painel/administrador': typeof PainelAdministradorRoute
   '/_painel/benchmark': typeof PainelBenchmarkRoute
   '/_painel/categorias': typeof PainelCategoriasRoute
@@ -163,6 +172,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/login'
     | '/administrador'
     | '/benchmark'
     | '/categorias'
@@ -180,6 +190,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/login'
     | '/administrador'
     | '/benchmark'
     | '/categorias'
@@ -198,6 +209,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/_painel'
+    | '/login'
     | '/_painel/administrador'
     | '/_painel/benchmark'
     | '/_painel/categorias'
@@ -217,6 +229,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   PainelRouteRoute: typeof PainelRouteRouteWithChildren
+  LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -233,6 +246,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof PainelRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_painel/administrador': {
@@ -377,6 +397,7 @@ const PainelRouteRouteWithChildren = PainelRouteRoute._addFileChildren(
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   PainelRouteRoute: PainelRouteRouteWithChildren,
+  LoginRoute: LoginRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

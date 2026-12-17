@@ -1,9 +1,11 @@
-import { Link, Outlet, createFileRoute } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, Outlet, createFileRoute, redirect } from "@tanstack/react-router";
 import {
   Gauge,
   GitCompareArrows,
   LayoutDashboard,
   LayoutList,
+  LogOut,
   MapPin,
   UserRound,
   Settings,
@@ -15,9 +17,11 @@ import {
   ShieldCheck,
   Tags,
 } from "lucide-react";
-import { Suspense } from "react";
+import { Suspense, useEffect } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { supabase } from "@/integrations/supabase/client";
+import { situacaoDaSessao, verificarAcesso } from "@/lib/acesso";
 import { ambienteEditorAtual } from "@/lib/ambiente";
 import { filtrosSchema } from "@/lib/filtros";
 
@@ -25,6 +29,19 @@ export const Route = createFileRoute("/_painel")({
   // Gráficos, planilhas e arrastar e soltar só funcionam no navegador.
   ssr: false,
   validateSearch: filtrosSchema,
+  // Relatório interno: só entra quem fez login com a conta Microsoft da empresa.
+  beforeLoad: async ({ location }) => {
+    if (typeof window === "undefined") return { usuario: null };
+    const situacao = await verificarAcesso();
+    if (situacao.tipo === "autorizado") return { usuario: situacao };
+    throw redirect({
+      to: "/login",
+      search: {
+        destino: location.href,
+        ...(situacao.tipo === "negado" ? { negado: situacao.email ?? "" } : {}),
+      },
+    });
+  },
   component: Layout,
 });
 
@@ -49,6 +66,19 @@ const MENU_ADMINISTRADOR = [
 function Layout() {
   const filtros = Route.useSearch();
   const editor = ambienteEditorAtual();
+  const { usuario } = Route.useRouteContext();
+  const queryClient = useQueryClient();
+
+  // Ao sair (ou se a sessão deixar de valer) os dados em cache são descartados.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_evento, sessao) => {
+      if (situacaoDaSessao(sessao).tipo !== "autorizado") {
+        queryClient.clear();
+        window.location.replace("/login");
+      }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [queryClient]);
 
   // Só os filtros globais acompanham a troca de página.
   const manter = {
@@ -122,6 +152,30 @@ function Layout() {
             </div>
           )}
         </nav>
+        {usuario && (
+          <div className="hidden border-t border-sidebar-foreground/15 px-5 py-4 text-xs lg:block">
+            <p className="truncate font-medium" title={usuario.email}>
+              {usuario.nome ?? usuario.email}
+            </p>
+            {usuario.nome && <p className="truncate text-sidebar-foreground/70">{usuario.email}</p>}
+            <button
+              type="button"
+              onClick={() => void supabase.auth.signOut()}
+              className="mt-2 inline-flex items-center gap-2 text-sidebar-foreground/80 hover:text-sidebar-foreground"
+            >
+              <LogOut className="size-3.5" /> Sair
+            </button>
+          </div>
+        )}
+        {usuario && (
+          <button
+            type="button"
+            onClick={() => void supabase.auth.signOut()}
+            className="mx-3 mb-3 inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs text-sidebar-foreground/80 hover:bg-sidebar-accent lg:hidden"
+          >
+            <LogOut className="size-3.5" /> Sair ({usuario.email})
+          </button>
+        )}
       </aside>
 
       <div className="min-w-0">
