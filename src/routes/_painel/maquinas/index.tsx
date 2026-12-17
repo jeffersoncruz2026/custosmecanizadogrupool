@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MANUTENCAO, acimaDaMedia, mediasPorTipo, porTipo, totalizar, type MaquinaLinha, type Totais } from "@/lib/calc";
-import { fmtBRL, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
+import { fmtBRL, fmtCompetencia, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { baixarExcel } from "@/lib/planilha";
 import { useAnalise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
@@ -66,7 +66,7 @@ function valorOrdem(l: MaquinaLinha, chave: string): string | number | null {
 }
 
 function Maquinas() {
-  const a = useAnalise();
+  const a = useAnalise({ acumularMeses: true });
   const busca = Route.useSearch();
   const navigate = Route.useNavigate();
 
@@ -85,14 +85,10 @@ function Maquinas() {
   const termo = (busca.q ?? "").trim().toLowerCase();
   const medias = mediasPorTipo(a.linhas);
 
-  const filtradas = a.linhas.filter(
-    (l) =>
-      !termo ||
-      l.maquina.toLowerCase().includes(termo) ||
-      l.codigo.includes(termo) ||
-      l.codigoOriginal.toLowerCase().includes(termo),
-  );
-  const ordenadas = [...filtradas].sort((x, y) => {
+  const buscar = (l: MaquinaLinha) =>
+    !termo || l.maquina.toLowerCase().includes(termo) || l.codigo.includes(termo) || l.codigoOriginal.toLowerCase().includes(termo);
+  const filtradas = a.linhas.filter(buscar);
+  const comparar = (x: MaquinaLinha, y: MaquinaLinha) => {
     const vx = valorOrdem(x, ordem);
     const vy = valorOrdem(y, ordem);
     if (vx == null && vy == null) return 0;
@@ -100,7 +96,16 @@ function Maquinas() {
     if (vy == null) return -1;
     const c = typeof vx === "string" || typeof vy === "string" ? String(vx).localeCompare(String(vy), "pt-BR") : vx - vy;
     return desc ? -c : c;
-  });
+  };
+  const ordenadas = [...filtradas].sort(comparar);
+  const variosMeses = a.competenciasSelecionadas.length > 1;
+  const nMeses = a.competenciasSelecionadas.length;
+  const maisAntiga = a.competenciasSelecionadas[nMeses - 1];
+  const maisRecente = a.competenciasSelecionadas[0];
+  const rotuloPeriodo =
+    nMeses > 3 && maisAntiga && maisRecente
+      ? `${nMeses} meses acumulados (${fmtCompetencia(maisAntiga)} a ${fmtCompetencia(maisRecente)})`
+      : `Competência ${a.rotuloCompetencia}`;
   const paginas = Math.max(1, Math.ceil(ordenadas.length / POR_PAGINA));
   const pagina = Math.min(Math.max(1, busca.pag ?? 1), paginas);
   const visiveis = ordenadas.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA);
@@ -149,8 +154,29 @@ function Maquinas() {
       t.total,
       comQtd ? t.porUnidade : null,
     ];
-    baixarExcel(`maquinas-${a.rotuloCompetencia.replace("/", "-")}.xlsx`, [
-      { nome: "Máquinas", linhas: [cab, ...ordenadas.map(linha)] },
+    // Competências em ordem cronológica, para o nome do arquivo e a aba mês a mês.
+    const cronologico = [...a.competenciasSelecionadas].sort((x, y) => x.ano - y.ano || x.mes - y.mes);
+    const nomeMes = (c: { ano: number; mes: number }) => fmtCompetencia(c).replace("/", "-");
+    const primeiro = cronologico[0];
+    const ultimo = cronologico[cronologico.length - 1];
+    const periodo = !primeiro || !ultimo
+      ? "sem-competencia"
+      : cronologico.length === 1
+        ? nomeMes(primeiro)
+        : `${nomeMes(primeiro)}_a_${nomeMes(ultimo)}_${cronologico.length}-meses`;
+    const ordemMes = new Map(cronologico.map((c, i) => [c.id, i]));
+    const porMes = variosMeses
+      ? a
+          .linhasPorMes()
+          .sort((x, y) => (ordemMes.get(x.competencia.id) ?? 0) - (ordemMes.get(y.competencia.id) ?? 0))
+          .flatMap((m) => m.linhas.filter(buscar).sort(comparar).map((l) => [fmtCompetencia(m.competencia), ...linha(l)]))
+      : [];
+    baixarExcel(`maquinas-${periodo}.xlsx`, [
+      {
+        nome: variosMeses ? "Máquinas (acumulado)" : "Máquinas",
+        linhas: [...(variosMeses ? [[`Competências: ${cronologico.map(fmtCompetencia).join(", ")}`], []] : []), cab, ...ordenadas.map(linha)],
+      },
+      ...(variosMeses ? [{ nome: "Máquinas por mês", linhas: [["Competência", ...cab], ...porMes] }] : []),
       {
         nome: "Subtotais",
         linhas: [
@@ -178,7 +204,7 @@ function Maquinas() {
     <>
       <Cabecalho
         titulo="Máquinas"
-        descricao={`Competência ${a.rotuloCompetencia} · visão ${a.visao?.nome ?? "—"} · ${fmtNum(filtradas.length)} máquinas`}
+        descricao={`${rotuloPeriodo} · visão ${a.visao?.nome ?? "—"} · ${fmtNum(filtradas.length)} máquinas`}
         acoes={
           <Button variant="outline" onClick={exportar}>
             <Download className="size-4" />
@@ -186,7 +212,7 @@ function Maquinas() {
           </Button>
         }
       />
-      <BarraFiltros analise={a} />
+      <BarraFiltros analise={a} variosMeses />
 
       <div className="relative mb-3 max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

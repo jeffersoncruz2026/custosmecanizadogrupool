@@ -1,8 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import { FileSpreadsheet } from "lucide-react";
+import { ChevronsUpDown, FileSpreadsheet } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ambienteEditorAtual } from "@/lib/ambiente";
 import { useFiltros } from "@/lib/filtros";
@@ -70,18 +79,83 @@ function Filtro({
   );
 }
 
-/** Filtros globais das páginas de análise. */
-export function BarraFiltros({ analise, campos }: { analise: Analise; campos?: ("col" | "tipo" | "un")[] }) {
+/** Competência com vários meses marcados; o primeiro vai em `comp` e a lista em `comps`. */
+function FiltroMeses({ analise }: { analise: Analise }) {
+  const { alterar } = useFiltros();
+  const selecionadas = analise.competenciasSelecionadas.map((c) => c.id);
+  const mudar = (ids: string[]) => {
+    // Mantém a ordem da lista de competências (mais recente primeiro).
+    const ordenados = analise.competencias.filter((c) => ids.includes(c.id)).map((c) => c.id);
+    alterar({ comp: ordenados[0] ?? null, comps: ordenados.length > 1 ? ordenados.join(",") : null });
+  };
+  const alternar = (id: string) => {
+    const marcado = selecionadas.includes(id);
+    if (marcado && selecionadas.length === 1) return;
+    mudar(marcado ? selecionadas.filter((item) => item !== id) : [...selecionadas, id]);
+  };
+  const rotulo =
+    selecionadas.length === 1 && analise.competenciasSelecionadas[0]
+      ? fmtCompetencia(analise.competenciasSelecionadas[0])
+      : `${selecionadas.length} meses selecionados`;
+  return (
+    <div className="grid min-w-0 gap-1 text-xs font-medium text-muted-foreground">
+      Competência
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="Competência"
+          className="flex h-9 min-w-0 items-center justify-between gap-2 rounded-md border border-input bg-card px-3 text-left text-sm text-foreground shadow-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <span className="truncate">{rotulo}</span>
+          <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="max-h-80 w-56 overflow-y-auto">
+          <DropdownMenuLabel>Marque um ou mais meses</DropdownMenuLabel>
+          <DropdownMenuItem onSelect={() => mudar(analise.competencias.map((c) => c.id))}>Selecionar todos os meses</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {analise.competencias.map((c) => {
+            const marcado = selecionadas.includes(c.id);
+            return (
+              <DropdownMenuCheckboxItem
+                key={c.id}
+                checked={marcado}
+                disabled={marcado && selecionadas.length === 1}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={() => alternar(c.id)}
+              >
+                {fmtCompetencia(c)}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/** Filtros globais das páginas de análise. Com `variosMeses`, a competência aceita vários meses (use `useAnalise({ acumularMeses: true })`). */
+export function BarraFiltros({
+  analise,
+  campos,
+  variosMeses,
+}: {
+  analise: Analise;
+  campos?: ("col" | "tipo" | "un")[];
+  variosMeses?: boolean;
+}) {
   const { alterar } = useFiltros();
   const mostra = campos ?? ["col", "tipo", "un"];
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 rounded-lg border border-border bg-secondary/60 p-3 md:grid-cols-3 xl:grid-cols-5">
-      <Filtro
-        rotulo="Competência"
-        valor={analise.competencia?.id ?? null}
-        opcoes={analise.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
-        aoMudar={(v) => alterar({ comp: v })}
-      />
+      {variosMeses ? (
+        <FiltroMeses analise={analise} />
+      ) : (
+        <Filtro
+          rotulo="Competência"
+          valor={analise.competencia?.id ?? null}
+          opcoes={analise.competencias.map((c) => ({ valor: c.id, rotulo: fmtCompetencia(c) }))}
+          aoMudar={(v) => alterar({ comp: v, comps: null })}
+        />
+      )}
       <Filtro
         rotulo="Visão"
         valor={analise.visao?.id ?? null}

@@ -37,27 +37,32 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
 
   return useMemo(() => {
     const colunas = visao?.colunas ?? [];
-    const agregadosComp = meses.flatMap((m) => m.data.agregados);
-    const rateiosComp = meses.flatMap((m) => m.data.rateios);
-    const custosComp = meses.flatMap((m) => m.data.custos);
-    const movimentos = meses.flatMap((m) => m.data.movimentos);
-    const agregados = coligada ? agregadosComp.filter((a) => a.coligada === coligada) : agregadosComp;
-    const rateios = coligada ? rateiosComp.filter((r) => r.coligada === coligada) : rateiosComp;
-    const nomes = new Map<string, string>();
-    for (const c of custosComp) if (c.nomecusto) nomes.set(c.codigo, c.nomecusto);
-
     const categorias = new Map(Object.entries(cadastroCategorias));
     const locais = new Map(Object.entries(cadastroLocais));
-    const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias, locais });
-    // Com filtro de coligada, as máquinas sem custo nela saem da lista.
-    const base = coligada ? resultado.maquinas.filter((m) => m.temCusto) : resultado.maquinas;
-    const linhas = base.filter(
-      (m) =>
-        (!tipo || m.tipo === tipo) &&
-        (!categoria || m.categoria === categoria) &&
-        (!local || m.local === local) &&
-        (!unidade || m.unidade === unidade),
-    );
+
+    // Mesma regra para o período todo e para cada mês isolado (exportação mês a mês).
+    const calcularMeses = (dados: typeof meses) => {
+      const agregadosComp = dados.flatMap((m) => m.data.agregados);
+      const rateiosComp = dados.flatMap((m) => m.data.rateios);
+      const custosComp = dados.flatMap((m) => m.data.custos);
+      const movimentos = dados.flatMap((m) => m.data.movimentos);
+      const agregados = coligada ? agregadosComp.filter((a) => a.coligada === coligada) : agregadosComp;
+      const rateios = coligada ? rateiosComp.filter((r) => r.coligada === coligada) : rateiosComp;
+      const nomes = new Map<string, string>();
+      for (const c of custosComp) if (c.nomecusto) nomes.set(c.codigo, c.nomecusto);
+      const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias, locais });
+      // Com filtro de coligada, as máquinas sem custo nela saem da lista.
+      const base = coligada ? resultado.maquinas.filter((m) => m.temCusto) : resultado.maquinas;
+      const linhas = base.filter(
+        (m) =>
+          (!tipo || m.tipo === tipo) &&
+          (!categoria || m.categoria === categoria) &&
+          (!local || m.local === local) &&
+          (!unidade || m.unidade === unidade),
+      );
+      return { agregadosComp, rateiosComp, custosComp, movimentos, agregados, rateios, resultado, base, linhas };
+    };
+    const { agregadosComp, custosComp, movimentos, agregados, rateios, resultado, base, linhas } = calcularMeses(meses);
 
     const coligadas = [...new Set(agregadosComp.map((a) => a.coligada).filter((c): c is string => !!c))].sort();
     const tipos = [...new Set(resultado.maquinas.map((m) => m.tipo))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -77,6 +82,9 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       resultado,
       /** Máquinas depois de todos os filtros. */
       linhas,
+      /** Máquinas de cada mês selecionado, calculadas sob demanda e com os mesmos filtros. */
+      linhasPorMes: () =>
+        meses.map((m, i) => ({ competencia: selecionadas[i]!, linhas: calcularMeses([m]).linhas })),
       /** Máquinas só com o filtro de coligada. */
       todas: base,
       agregados,
