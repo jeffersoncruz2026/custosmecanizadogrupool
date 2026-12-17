@@ -254,7 +254,7 @@ export function Indicador({
 
 export function Painel({ titulo, descricao, children, className }: { titulo: string; descricao?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={cn("rounded-lg border border-border bg-card p-4 shadow-card sm:p-5", className)}>
+    <section className={cn("min-w-0 rounded-lg border border-border bg-card p-4 shadow-card sm:p-5", className)}>
       <h2 className="text-base font-semibold">{titulo}</h2>
       {descricao && <p className="mt-0.5 text-xs text-muted-foreground">{descricao}</p>}
       <div className="mt-4">{children}</div>

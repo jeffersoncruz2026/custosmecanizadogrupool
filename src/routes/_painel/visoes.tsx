@@ -1,7 +1,8 @@
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   KeyboardSensor,
   pointerWithin,
   rectIntersection,
@@ -177,7 +178,9 @@ function Editor({
   const [juntando, setJuntando] = useState<string | null>(null);
 
   const sensores = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    // No celular: segurar o dedo por um instante para arrastar; deslizar direto rola a página.
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -673,7 +676,7 @@ function CartaoDisponivel({ desc, valor, aoSeparar }: { desc: string; valor: num
       {...attributes}
       {...listeners}
       className={cn(
-        "grid cursor-grab touch-none grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:border-primary",
+        "grid cursor-grab touch-manipulation select-none grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-2 rounded-md border border-border bg-background px-3 py-2 text-sm hover:border-primary",
         isDragging && "opacity-40",
       )}
     >
@@ -706,7 +709,7 @@ function ItemGrupo({ colKey, desc, valor, aoRemover }: { colKey: string; desc: s
       ref={setNodeRef}
       {...attributes}
       {...listeners}
-      className={cn("grid cursor-grab touch-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded border border-border bg-background px-2 py-1 text-xs", isDragging && "opacity-40")}
+      className={cn("grid cursor-grab touch-manipulation select-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded border border-border bg-background px-2 py-1 text-xs", isDragging && "opacity-40")}
     >
       <RotuloItem item={desc} />
       <span className="tabular-nums">{fmtBRL(valor)}</span>

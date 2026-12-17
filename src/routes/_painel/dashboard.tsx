@@ -16,6 +16,7 @@ import {
   YAxis,
 } from "recharts";
 
+import { useIsMobile } from "@/hooks/use-mobile";
 import { BarraFiltros, COR_MANUTENCAO, Cabecalho, Indicador, Painel, SemDados, corSerie } from "@/components/analise";
 import { MANUTENCAO, porTipo, porUnidade, totalizar, type MaquinaLinha } from "@/lib/calc";
 import { evolucaoQ } from "@/lib/data";
@@ -43,6 +44,8 @@ function Dashboard() {
   const a = useAnalise();
   // O histórico de todos os meses chega depois, sem segurar o resto da tela.
   const { data: serie } = useQuery(evolucaoQ);
+  // No celular as barras ficam deitadas, com o nome do tipo legível ao lado.
+  const celular = useIsMobile();
   if (!a.competencia) {
     return (
       <>
@@ -115,12 +118,25 @@ function Dashboard() {
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Painel titulo="Custo por Tipo" descricao="Colunas da visão + Custo de Manutenção">
-          <div className="h-96">
+          <div className={celular ? undefined : "h-96"} style={celular ? { height: Math.max(320, barras.length * 30 + 140) } : undefined}>
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={barras} margin={{ left: 8, right: 8, bottom: 40 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                <XAxis dataKey="tipo" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" interval={0} />
-                <YAxis tickFormatter={(v: number) => fmtBRLCompacto(v)} tick={{ fontSize: 11 }} width={56} />
+              <BarChart
+                data={barras}
+                layout={celular ? "vertical" : "horizontal"}
+                margin={celular ? { left: 0, right: 8, bottom: 8 } : { left: 8, right: 8, bottom: 40 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={celular} horizontal={!celular} />
+                {/* Recharts não enxerga eixos dentro de fragmentos: cada eixo é um filho direto. */}
+                {celular ? (
+                  <XAxis type="number" tickFormatter={(v: number) => fmtBRLCompacto(v)} tick={{ fontSize: 10 }} />
+                ) : (
+                  <XAxis dataKey="tipo" tick={{ fontSize: 11 }} angle={-30} textAnchor="end" interval={0} />
+                )}
+                {celular ? (
+                  <YAxis type="category" dataKey="tipo" tick={{ fontSize: 10 }} width={124} interval={0} />
+                ) : (
+                  <YAxis tickFormatter={(v: number) => fmtBRLCompacto(v)} tick={{ fontSize: 11 }} width={56} />
+                )}
                 <Tooltip {...dica} />
                 <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12 }} />
                 {a.nomesColunas.map((nome, i) => (

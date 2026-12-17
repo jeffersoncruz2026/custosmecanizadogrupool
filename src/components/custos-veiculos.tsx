@@ -75,7 +75,7 @@ export function CustosVeiculos({
                   key={cabecalho}
                   scope="col"
                   className={`h-14 border-r border-border px-3 py-2 text-[10px] leading-tight font-semibold uppercase last:border-r-0 ${
-                    i === 1 ? "min-w-64 text-left" : i >= 2 ? "min-w-28 text-right" : "text-left"
+                    i === 1 ? "min-w-44 text-left sm:min-w-64" : i >= 2 ? "min-w-28 text-right" : "text-left"
                   }`}
                 >
                   {cabecalho}

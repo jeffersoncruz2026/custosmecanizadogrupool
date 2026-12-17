@@ -74,7 +74,7 @@ function Layout() {
             <br className="hidden lg:block" /> Mecanizado
           </span>
         </div>
-        <nav aria-label="Principal" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-1 lg:flex-col lg:overflow-visible">
+        <nav aria-label="Principal" className="flex flex-wrap gap-1 px-3 pb-3 lg:flex-1 lg:flex-col lg:flex-nowrap">
           {MENU.map((item) => (
             <Link
               key={item.to}
@@ -90,7 +90,8 @@ function Layout() {
             </Link>
           ))}
           {editor && (
-            <div className="flex shrink-0 items-center gap-1 lg:mt-4 lg:block lg:border-t lg:border-sidebar-foreground/15 lg:pt-3">
+            // No celular o menu do administrador fica numa linha própria, com rolagem lateral.
+            <div className="flex w-full items-center gap-1 overflow-x-auto lg:mt-4 lg:block lg:w-auto lg:overflow-visible lg:border-t lg:border-sidebar-foreground/15 lg:pt-3">
               <Link
                 to="/administrador"
                 search={manter}
