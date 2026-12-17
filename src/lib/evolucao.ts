@@ -17,9 +17,13 @@ export function evolucaoMensal(entrada: {
   movimentos: MovimentoDb[];
   vinculos: Vinculo[];
   coligada: string | null;
+  /** Categoria por M, para o filtro poder usar a classificação do cadastro. */
+  categorias?: ReadonlyMap<string, string>;
+  /** Local por M, para o filtro de local. */
+  locais?: ReadonlyMap<string, string>;
   filtro: (m: MaquinaLinha) => boolean;
 }): PontoEvolucao[] {
-  const { competencias, custos, movimentos, vinculos, coligada, filtro } = entrada;
+  const { competencias, custos, movimentos, vinculos, coligada, categorias, locais, filtro } = entrada;
   return [...competencias]
     .sort((a, b) => a.ano - b.ano || a.mes - b.mes)
     .map((c) => {
@@ -37,6 +41,8 @@ export function evolucaoMensal(entrada: {
         movimentos: movimentos.filter((m) => m.competencia_id === c.id),
         vinculos,
         colunas: [],
+        ...(categorias ? { categorias } : {}),
+        ...(locais ? { locais } : {}),
       });
       const linhas = r.maquinas.filter(filtro);
       const u = porUnidade(linhas, 0);

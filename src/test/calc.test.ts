@@ -30,6 +30,7 @@ import {
   normalizarComplemento,
   detalharVeiculos,
   mediasPorTipo,
+  porTipo,
   porUnidade,
   resumoPainel,
   totalizar,
@@ -789,5 +790,31 @@ describe("motorista/responsável", () => {
     });
     expect(r.maquinas.find((m) => m.codigo === "1")!.responsavel).toBe("Romário");
     expect(r.maquinas.find((m) => m.codigo === "2")!.responsavel).toBeNull();
+  });
+});
+
+describe("porTipo com classificação do cadastro", () => {
+  it("agrupa pela categoria quando pedido, mantendo a unidade", () => {
+    const r = calcular({
+      agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("2", "COMBUSTIVEIS E LUBRIFICANTES", 50), ag("3", "COMBUSTIVEIS E LUBRIFICANTES", 10)],
+      movimentos: [mov("1", "Automóvel", "KM", 100), mov("2", "Automóvel", "KM", 100), mov("3", "Caminhonete", "KM", 100)],
+      vinculos: [],
+      colunas: padrao,
+      categorias: new Map([["1", "Fiat Strada"], ["2", "Automóveis"], ["3", "Caminhonetes"]]),
+    });
+    expect(porTipo(r.maquinas, padrao.length).map((g) => g.tipo).sort()).toEqual(["Automóvel", "Caminhonete"]);
+    const porCategoria = porTipo(r.maquinas, padrao.length, (l) => l.categoria);
+    expect(porCategoria.map((g) => [g.tipo, g.total])).toEqual([["Fiat Strada", 100], ["Automóveis", 50], ["Caminhonetes", 10]]);
+    // Sem km/horas e com km na mesma categoria: um grupo só quando a unidade não separa.
+    const r2 = calcular({
+      agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("9", "COMBUSTIVEIS E LUBRIFICANTES", 5)],
+      movimentos: [mov("1", "Caminhonete", "KM", 100)],
+      vinculos: [],
+      colunas: padrao,
+      categorias: new Map([["1", "Caminhonetes"], ["9", "Caminhonetes"]]),
+    });
+    expect(porTipo(r2.maquinas, padrao.length, (l) => l.categoria)).toHaveLength(2);
+    const junto = porTipo(r2.maquinas, padrao.length, (l) => l.categoria, false);
+    expect(junto.map((g) => [g.tipo, g.unidade, g.total])).toEqual([["Caminhonetes", "KM", 105]]);
   });
 });

@@ -139,7 +139,8 @@ export function BarraFiltros({
   variosMeses,
 }: {
   analise: Analise;
-  campos?: ("col" | "tipo" | "un")[];
+  /** "cat" mostra o filtro de categoria do cadastro com o rótulo "Tipo". */
+  campos?: ("col" | "tipo" | "cat" | "un")[];
   variosMeses?: boolean;
 }) {
   const { alterar } = useFiltros();
@@ -178,6 +179,15 @@ export function BarraFiltros({
           valor={analise.filtroTipo}
           opcoes={analise.tipos.map((t) => ({ valor: t, rotulo: t }))}
           aoMudar={(v) => alterar({ tipo: v })}
+        />
+      )}
+      {mostra.includes("cat") && (
+        <Filtro
+          rotulo="Tipo"
+          todos="Todos"
+          valor={analise.filtroCategoria}
+          opcoes={analise.categorias.map((c) => ({ valor: c, rotulo: c }))}
+          aoMudar={(v) => alterar({ cat: v, tipo: null })}
         />
       )}
       {mostra.includes("un") && (

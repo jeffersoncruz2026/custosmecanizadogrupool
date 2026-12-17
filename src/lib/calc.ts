@@ -296,16 +296,25 @@ export function totalizar(linhas: MaquinaLinha[], nColunas: number): Totais {
 export type GrupoTipo = Totais & { tipo: string; unidade: Unidade | null };
 
 /** Subtotais por Tipo, cada um na sua unidade: horas e km nunca são somados juntos. */
-export function porTipo(linhas: MaquinaLinha[], nColunas: number): GrupoTipo[] {
+/**
+ * Agrupa por tipo e unidade; `grupo` troca o tipo da planilha de km/horas por outra classificação (ex.: categoria).
+ * Com `separarUnidade` false, junta as unidades num grupo só (a unidade fica a da primeira linha com km ou horas).
+ */
+export function porTipo(
+  linhas: MaquinaLinha[],
+  nColunas: number,
+  grupo: (l: MaquinaLinha) => string = (l) => l.tipo,
+  separarUnidade = true,
+): GrupoTipo[] {
   const grupos = new Map<string, MaquinaLinha[]>();
   for (const l of linhas) {
-    const chave = `${l.unidade ?? ""}|${l.tipo}`;
+    const chave = separarUnidade ? `${l.unidade ?? ""}|${grupo(l)}` : grupo(l);
     const g = grupos.get(chave);
     if (g) g.push(l);
     else grupos.set(chave, [l]);
   }
   return [...grupos.values()]
-    .map((g) => ({ ...totalizar(g, nColunas), tipo: g[0]!.tipo, unidade: g[0]!.unidade }))
+    .map((g) => ({ ...totalizar(g, nColunas), tipo: grupo(g[0]!), unidade: g.find((l) => l.unidade != null)?.unidade ?? null }))
     .sort((a, b) => b.total - a.total);
 }
 

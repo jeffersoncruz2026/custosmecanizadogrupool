@@ -105,6 +105,10 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       categorias: listaCategorias,
       /** Locais vinculados presentes nos dados, com "Sem local" por último. */
       locais: listaLocais,
+      /** Categoria por M (cadastro de categorias). */
+      mapaCategorias: categorias,
+      /** Local por M (vínculo de locais). */
+      mapaLocais: locais,
       filtroColigada: coligada,
       filtroTipo: tipo,
       filtroCategoria: categoria,

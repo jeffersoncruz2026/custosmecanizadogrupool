@@ -54,7 +54,8 @@ function Dashboard() {
   const n = a.colunas.length;
   const total = totalizar(a.linhas, n);
   const unidades = porUnidade(a.linhas, n);
-  const tipos = porTipo(a.linhas, n);
+  // "Tipo" no Dashboard é a classificação do cadastro de categorias, não o tipo da planilha de km/horas.
+  const tipos = porTipo(a.linhas, n, (l) => l.categoria, false);
   const comMovimento = a.linhas.filter((l) => l.temMovimento).length;
 
   const barras = tipos.map((g) => ({
@@ -81,13 +82,20 @@ function Dashboard() {
     movimentos: serie?.movimentos ?? [],
     vinculos: a.vinculos,
     coligada: a.filtroColigada,
-    filtro: (m) => (!a.filtroTipo || m.tipo === a.filtroTipo) && (!a.filtroUnidade || m.unidade === a.filtroUnidade),
+    categorias: a.mapaCategorias,
+    locais: a.mapaLocais,
+    filtro: (m) =>
+      (!a.filtroTipo || m.tipo === a.filtroTipo) &&
+      (!a.filtroCategoria || m.categoria === a.filtroCategoria) &&
+      (!a.filtroLocal || m.local === a.filtroLocal) &&
+      (!a.filtroUnidade || m.unidade === a.filtroUnidade),
   });
 
   return (
     <>
       <Cabecalho titulo="Dashboard" descricao={`Competência ${a.rotuloCompetencia} · visão ${a.visao?.nome ?? "—"}`} />
-      <BarraFiltros analise={a} />
+      {/* O tipo da planilha só aparece se já veio filtrado de outra tela, para poder ser limpo. */}
+      <BarraFiltros analise={a} campos={a.filtroTipo ? ["col", "tipo", "cat", "un"] : ["col", "cat", "un"]} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <Indicador destaque rotulo="Custo total das máquinas" valor={fmtBRL(total.total)} detalhe={`${fmtNum(a.linhas.length)} máquinas com custo ou movimento`} />
@@ -208,7 +216,7 @@ function Ranking({
                   <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(2, (valor(l) / maior) * 100)}%` }} />
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {l.codigoOriginal} · {l.tipo} · {fmtNum(l.quantidade, 0)} {rotuloUnidade(l.unidade)}
+                  {l.codigoOriginal} · {l.categoria} · {fmtNum(l.quantidade, 0)} {rotuloUnidade(l.unidade)}
                 </p>
               </Link>
             </li>
