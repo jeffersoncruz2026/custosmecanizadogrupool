@@ -3,17 +3,23 @@ import { useSuspenseQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { calcular, ordenarCategorias, ordenarLocais, type Unidade } from "./calc";
-import { analiseMesQ, categoriasQ, competenciasQ, vinculoLocaisQ, vinculosQ, visoesQ } from "./data";
+import { analiseMesQ, categoriasQ, competenciasQ, responsaveisQ, vinculoLocaisQ, vinculosQ, visoesQ } from "./data";
 import { useFiltros } from "./filtros";
 import { fmtCompetencia } from "./format";
 
 export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
   const { filtros } = useFiltros();
   // As leituras pequenas saem juntas, não uma depois da outra.
-  const [{ data: competencias }, { data: visoes }, { data: vinculos }, { data: cadastroCategorias }, { data: cadastroLocais }] =
-    useSuspenseQueries({
-      queries: [competenciasQ, visoesQ, vinculosQ, categoriasQ, vinculoLocaisQ],
-    });
+  const [
+    { data: competencias },
+    { data: visoes },
+    { data: vinculos },
+    { data: cadastroCategorias },
+    { data: cadastroLocais },
+    { data: cadastroResponsaveis },
+  ] = useSuspenseQueries({
+    queries: [competenciasQ, visoesQ, vinculosQ, categoriasQ, vinculoLocaisQ, responsaveisQ],
+  });
 
   const idsAcumulados = opcoes.acumularMeses ? (filtros.comps?.split(",").filter(Boolean) ?? []) : [];
   const competenciasSelecionadas = opcoes.acumularMeses && idsAcumulados.length > 0
@@ -39,6 +45,7 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
     const colunas = visao?.colunas ?? [];
     const categorias = new Map(Object.entries(cadastroCategorias));
     const locais = new Map(Object.entries(cadastroLocais));
+    const responsaveis = new Map(Object.entries(cadastroResponsaveis));
 
     // Mesma regra para o período todo e para cada mês isolado (exportação mês a mês).
     const calcularMeses = (dados: typeof meses) => {
@@ -50,7 +57,7 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       const rateios = coligada ? rateiosComp.filter((r) => r.coligada === coligada) : rateiosComp;
       const nomes = new Map<string, string>();
       for (const c of custosComp) if (c.nomecusto) nomes.set(c.codigo, c.nomecusto);
-      const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias, locais });
+      const resultado = calcular({ agregados, movimentos, vinculos, colunas, nomes, categorias, locais, responsaveis });
       // Com filtro de coligada, as máquinas sem custo nela saem da lista.
       const base = coligada ? resultado.maquinas.filter((m) => m.temCusto) : resultado.maquinas;
       const linhas = base.filter(
@@ -106,7 +113,7 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
     };
     // `meses` e `selecionadas` mudam de referência a cada render; as chaves abaixo dizem quando o conteúdo mudou.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [competencias, competencia, visoes, visao, vinculos, cadastroCategorias, cadastroLocais, chaveMeses, versaoMeses, coligada, tipo, categoria, local, unidade]);
+  }, [competencias, competencia, visoes, visao, vinculos, cadastroCategorias, cadastroLocais, cadastroResponsaveis, chaveMeses, versaoMeses, coligada, tipo, categoria, local, unidade]);
 }
 
 export type Analise = ReturnType<typeof useAnalise>;

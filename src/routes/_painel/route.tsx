@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   LayoutList,
   MapPin,
+  UserRound,
   Settings,
   Tractor,
   Truck,
@@ -37,6 +38,7 @@ const MENU = [
 const MENU_ADMINISTRADOR = [
   { to: "/categorias", rotulo: "Categorias", icone: Tags },
   { to: "/locais", rotulo: "Locais", icone: MapPin },
+  { to: "/responsaveis", rotulo: "Motoristas/Responsáveis", icone: UserRound },
   { to: "/benchmark", rotulo: "Benchmark de consumo", icone: Gauge },
   { to: "/semirreboques", rotulo: "Semirreboques e cavalos", icone: Truck },
   { to: "/conciliacao", rotulo: "Conciliação", icone: GitCompareArrows },

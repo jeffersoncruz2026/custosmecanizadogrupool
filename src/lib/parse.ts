@@ -346,6 +346,52 @@ export function codigoDaCelula(v: Celula): string | null {
   return extrairCodigo(s);
 }
 
+export type ResponsavelLinha = { codigo: string; descricao: string | null; responsavel: string };
+
+export type PreviaResponsaveis = {
+  itens: ResponsavelLinha[];
+  /** Linhas sem código de máquina reconhecível. */
+  semCodigo: number;
+  /** Linhas sem motorista/responsável preenchido. */
+  semResponsavel: number;
+  /** M repetidos com responsáveis diferentes; vale a última linha. */
+  conflitos: string[];
+  erro: string | null;
+};
+
+/** Lê a planilha de motorista/responsável (colunas Codigo Máquina, Descrição e Motorista/Responsável). */
+export function parseResponsaveis(rows: Celula[][]): PreviaResponsaveis {
+  const vazio = { itens: [], semCodigo: 0, semResponsavel: 0, conflitos: [] };
+  const cab = acharCabecalho(rows, (c) => c.startsWith("codigo"));
+  if (!cab) return { ...vazio, erro: "Cabeçalho com as colunas Codigo Máquina, Descrição e Motorista/Responsável não encontrado." };
+  const iCodigo = cab.colunas.findIndex((c) => c.startsWith("codigo"));
+  const iResp = cab.colunas.findIndex((c) => c.includes("motorista") || c.includes("responsavel"));
+  const iDescricao = cab.colunas.findIndex((c) => c.startsWith("descri"));
+  if (iResp < 0) return { ...vazio, erro: "Coluna Motorista/Responsável não encontrada." };
+
+  const porCodigo = new Map<string, ResponsavelLinha>();
+  const conflitos = new Set<string>();
+  let semCodigo = 0;
+  let semResponsavel = 0;
+  for (const r of rows.slice(cab.linha + 1)) {
+    const responsavel = limpar(r[iResp]);
+    if (txt(r[iCodigo]) == null && !responsavel) continue;
+    const codigo = codigoDaCelula(r[iCodigo]);
+    if (!codigo) {
+      semCodigo++;
+      continue;
+    }
+    if (!responsavel) {
+      semResponsavel++;
+      continue;
+    }
+    const anterior = porCodigo.get(codigo);
+    if (anterior && anterior.responsavel !== responsavel) conflitos.add(codigo);
+    porCodigo.set(codigo, { codigo, descricao: iDescricao < 0 ? null : limpar(r[iDescricao]), responsavel });
+  }
+  return { itens: [...porCodigo.values()], semCodigo, semResponsavel, conflitos: [...conflitos], erro: null };
+}
+
 /** Lê a planilha de máquinas por local (colunas Codigo Máquina, Descrição e Local). */
 export function parseVinculoLocais(rows: Celula[][]): PreviaVinculoLocais {
   const vazio = { itens: [], semCodigo: 0, semLocal: 0, conflitos: [] };

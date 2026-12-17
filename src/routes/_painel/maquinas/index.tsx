@@ -86,7 +86,8 @@ function Maquinas() {
   const medias = mediasPorTipo(a.linhas);
 
   const buscar = (l: MaquinaLinha) =>
-    !termo || l.maquina.toLowerCase().includes(termo) || l.codigo.includes(termo) || l.codigoOriginal.toLowerCase().includes(termo);
+    !termo || l.maquina.toLowerCase().includes(termo) || l.codigo.includes(termo) || l.codigoOriginal.toLowerCase().includes(termo) ||
+    (l.responsavel ?? "").toLowerCase().includes(termo);
   const filtradas = a.linhas.filter(buscar);
   const comparar = (x: MaquinaLinha, y: MaquinaLinha) => {
     const vx = valorOrdem(x, ordem);
@@ -130,7 +131,7 @@ function Maquinas() {
   const geral = totalizar(filtradas, n);
 
   function exportar() {
-    const cab = ["Código", "Máquina", "Tipo", "Unidade", "Horas/Km", ...a.nomesColunas, MANUTENCAO, "Custo Total", "R$/unidade", "Consumo", "Unid. consumo"];
+    const cab = ["Código", "Máquina", "Tipo", "Unidade", "Horas/Km", ...a.nomesColunas, MANUTENCAO, "Custo Total", "R$/unidade", "Consumo", "Unid. consumo", "Motorista/Responsável"];
     const linha = (l: MaquinaLinha) => [
       l.codigoOriginal,
       l.maquina,
@@ -143,6 +144,7 @@ function Maquinas() {
       l.porUnidade,
       l.consumo,
       l.consumo == null ? "" : l.unidade === "KM" ? "km/L" : "L/h",
+      l.responsavel ?? "",
     ];
     const sub = (rotulo: string, unidade: string, t: Totais, comQtd: boolean) => [
       rotulo,
@@ -217,8 +219,8 @@ function Maquinas() {
       <div className="relative mb-3 max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          aria-label="Buscar por código ou nome"
-          placeholder="Buscar por código ou nome"
+          aria-label="Buscar por código, nome ou responsável"
+          placeholder="Buscar por código, nome ou responsável"
           className="bg-card pl-9"
           value={busca.q ?? ""}
           onChange={(e) => {
@@ -265,7 +267,10 @@ function Maquinas() {
                   onClick={() => void navigate({ to: "/maquinas/$codigo", params: { codigo: l.codigo }, search: (s) => s })}
                 >
                   <TableCell className="font-medium tabular-nums">{l.codigoOriginal}</TableCell>
-                  <TableCell className="max-w-48 truncate" title={l.maquina}>{l.maquina}</TableCell>
+                  <TableCell className="max-w-48" title={l.maquina}>
+                    <span className="block truncate">{l.maquina}</span>
+                    {l.responsavel && <span className="block truncate text-[11px] text-muted-foreground">Resp.: {l.responsavel}</span>}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">{l.tipo}</TableCell>
                   <TableCell>{l.unidade ?? "—"}</TableCell>
                   <TableCell className="num">{fmtQtd(l.quantidade)}</TableCell>

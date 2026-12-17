@@ -1,5 +1,5 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowRight, Gauge, GitCompareArrows, MapPin, Settings, ShieldCheck, Tags, Truck, Upload } from "lucide-react";
+import { ArrowRight, Gauge, GitCompareArrows, MapPin, Settings, ShieldCheck, Tags, Truck, Upload, UserRound } from "lucide-react";
 
 import { Cabecalho } from "@/components/analise";
 import { protegerAdministracao } from "@/lib/administrador";
@@ -32,6 +32,12 @@ const FERRAMENTAS = [
     titulo: "Locais",
     descricao: "Cadastre os locais e vincule cada máquina ao local onde está alocada.",
     icone: MapPin,
+  },
+  {
+    to: "/responsaveis",
+    titulo: "Motoristas/Responsáveis",
+    descricao: "Cadastre o motorista ou responsável de cada veículo, à mão ou pela planilha.",
+    icone: UserRound,
   },
   {
     to: "/benchmark",

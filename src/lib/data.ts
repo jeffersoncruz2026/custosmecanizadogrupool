@@ -325,6 +325,17 @@ export const listaLocaisQ = queryOptions({
 /** Grava o cadastro de locais. */
 export const salvarListaLocais = (lista: string[]) => salvarListaNomes("locais_lista", lista);
 
+export type CadastroResponsaveis = Record<string, string>;
+
+/** Motorista/responsável de cada M (chave `responsaveis_veiculo`). */
+export const responsaveisQ = queryOptions({
+  queryKey: ["responsaveis-veiculo"],
+  queryFn: () => lerCadastroPorM("responsaveis_veiculo"),
+});
+
+/** Grava o cadastro inteiro de motoristas/responsáveis. */
+export const salvarResponsaveis = (cadastro: CadastroResponsaveis) => salvarCadastroPorM("responsaveis_veiculo", cadastro);
+
 /** Base de benchmark de consumo (PBEV/INMETRO) guardada no banco (chave `benchmark_consumo`). */
 export const benchmarkQ = queryOptions({
   queryKey: ["benchmark-consumo"],

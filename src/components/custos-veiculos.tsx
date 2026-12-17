@@ -107,6 +107,11 @@ export function CustosVeiculos({
                     {l.categoria}
                     <span className={l.local === SEM_LOCAL ? "text-muted-foreground" : "text-foreground/70"}> · {l.local}</span>
                   </span>
+                  {l.responsavel && (
+                    <span className="block truncate text-[10px] text-foreground/70" title="Motorista/Responsável">
+                      Resp.: {l.responsavel}
+                    </span>
+                  )}
                 </td>
                 {colunas.map((nome, i) => <Numero key={`${nome}-${i}`} valor={fmtBRL(l.colunas[i] ?? 0)} />)}
                 <Numero valor={fmtQtd(l.quantidade)} />

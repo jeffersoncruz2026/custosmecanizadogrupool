@@ -1,4 +1,5 @@
 import { registroDaApi } from "@/lib/benchmark";
+import { parseResponsaveis } from "@/lib/parse";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -755,5 +756,38 @@ describe("benchmark de consumo", () => {
     });
     expect(r.consumo).toEqual({ diesel: { cidade: 10.1, estrada: 13.2 } });
     expect(r.fonte).toMatchObject({ url: "https://www.gov.br/t.pdf", pagina: 42, linha: 11 });
+  });
+});
+
+describe("motorista/responsável", () => {
+  it("lê a planilha Codigo Máquina, Descrição, Motorista/Responsável", () => {
+    const p = parseResponsaveis([
+      ["Codigo Máquina", "Descrição", "Motorista/Responsável"],
+      [6733, "Fiat Strada", "Romário"],
+      [7094, "Fiat Strada", " Rodrigo  Veterinário "],
+      ["M12093", "Fiat Strada", null],
+      [null, null, null],
+      ["xx", "?", "Fulano"],
+    ]);
+    expect(p.erro).toBeNull();
+    expect(p.itens.map((i) => [i.codigo, i.responsavel])).toEqual([
+      ["6733", "Romário"],
+      ["7094", "Rodrigo Veterinário"],
+    ]);
+    expect(p.semResponsavel).toBe(1);
+    expect(p.semCodigo).toBe(1);
+    expect(parseResponsaveis([["Codigo Máquina", "Descrição"]]).erro).not.toBeNull();
+  });
+
+  it("calcular preenche o responsável pelo M, também via vínculo manual", () => {
+    const r = calcular({
+      agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100, { litros: 10 })],
+      movimentos: [mov("1", "Pickup", "KM", 100), mov("2", "Pickup", "KM", 50)],
+      vinculos: [],
+      colunas: padrao,
+      responsaveis: new Map([["1", "Romário"]]),
+    });
+    expect(r.maquinas.find((m) => m.codigo === "1")!.responsavel).toBe("Romário");
+    expect(r.maquinas.find((m) => m.codigo === "2")!.responsavel).toBeNull();
   });
 });

@@ -32,6 +32,10 @@ export const categoriaDe = (codigo: string, categorias: ReadonlyMap<string, stri
 export const localDe = (codigo: string, locais: ReadonlyMap<string, string>, vinculos: Vinculo[] = []) =>
   valorDoCadastro(codigo, locais, vinculos) ?? SEM_LOCAL;
 
+/** Motorista/responsável cadastrado para o veículo, ou null. */
+export const responsavelDe = (codigo: string, responsaveis: ReadonlyMap<string, string>, vinculos: Vinculo[] = []) =>
+  valorDoCadastro(codigo, responsaveis, vinculos);
+
 /** Nome digitado à mão (categoria, local), sem espaços sobrando. */
 export const limparNome = (nome: string) => nome.trim().replace(/\s+/g, " ");
 export const limparCategoria = limparNome;
@@ -121,6 +125,8 @@ export type MaquinaLinha = {
   categoria: string;
   /** Local do vínculo de máquinas por local, ou SEM_LOCAL. */
   local: string;
+  /** Motorista/responsável do cadastro, ou null. */
+  responsavel?: string | null;
   unidade: Unidade | null;
   quantidade: number | null;
   colunas: number[];
@@ -152,9 +158,19 @@ export function calcular(entrada: {
   categorias?: ReadonlyMap<string, string>;
   /** Local por M (vínculo de máquinas por local). */
   locais?: ReadonlyMap<string, string>;
+  /** Motorista/responsável por M. */
+  responsaveis?: ReadonlyMap<string, string>;
 }): Resultado {
-  const { agregados, movimentos, vinculos, colunas, nomes, categorias = new Map<string, string>(), locais = new Map<string, string>() } =
-    entrada;
+  const {
+    agregados,
+    movimentos,
+    vinculos,
+    colunas,
+    nomes,
+    categorias = new Map<string, string>(),
+    locais = new Map<string, string>(),
+    responsaveis = new Map<string, string>(),
+  } = entrada;
   const n = colunas.length;
   const colunaDe = mapaColunas(colunas);
   const vinculo = new Map(vinculos.map((v) => [v.codigo_custo, v.codigo_km]));
@@ -234,6 +250,7 @@ export function calcular(entrada: {
   for (const l of mapa.values()) {
     l.categoria = categoriaDe(l.codigo, categorias, vinculos);
     l.local = localDe(l.codigo, locais, vinculos);
+    l.responsavel = responsavelDe(l.codigo, responsaveis, vinculos);
     const q = l.quantidade;
     if (q != null && q > 0) {
       l.porUnidade = l.total / q;
