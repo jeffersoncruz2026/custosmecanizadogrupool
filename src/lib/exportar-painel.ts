@@ -1,5 +1,5 @@
 // Monta as abas do Excel do Painel de Custo com os valores já calculados em calc.ts; nada é recalculado aqui.
-import { MANUTENCAO, totalizarVeiculos, type BenchmarkLinha, type ResumoPainel, type VeiculoDetalhado } from "./calc";
+import { MANUTENCAO, totalizarVeiculos, type BenchmarkLinha, type VeiculoDetalhado } from "./calc";
 import { rotuloUnidade } from "./format";
 
 export type Linha = (string | number | null)[];
@@ -24,40 +24,18 @@ const colunasBenchmark = (b: BenchmarkLinha | null): Linha => {
 
 const unidadeConsumo = (unidade: VeiculoDetalhado["unidade"]) => (unidade === "KM" ? "km/L" : "L/h");
 
-export function abasPainel(entrada: {
-  /** Filtros em exibição, na ordem do painel. */
-  filtros: [string, string][];
-  resumo: ResumoPainel;
-  nomesColunas: string[];
+/** Uma aba do Excel: os custos por veículo de um período (um mês ou o acumulado). */
+export type PeriodoPainel = {
+  nome: string;
   veiculos: VeiculoDetalhado[];
-  /** R$/km do semirreboque; null quando o rateio não pôde ser lido. */
-  taxaReboque: number | null;
-}): { nome: string; linhas: Linha[] }[] {
-  const { filtros, resumo: r, nomesColunas, veiculos, taxaReboque } = entrada;
-  const parte = (v: number) => (r.total === 0 ? null : (v / r.total) * 100);
+  /** R$/km do semirreboque no período. */
+  taxaReboque: number;
+};
 
-  const resumo: Linha[] = [
-    ["Painel de Custo"],
-    ...filtros,
-    [],
-    ["Custo", "Valor (R$)", "% do total"],
-    ["Custo total", r.total, parte(r.total)],
-    ...nomesColunas.map((nome, i): Linha => [nome, r.colunas[i] ?? 0, parte(r.colunas[i] ?? 0)]),
-    [MANUTENCAO, r.manutencao, parte(r.manutencao)],
-    [],
-    ["Indicador", "Valor", "Observação"],
-    ["Litros no período", r.litros, "Combustível abastecido"],
-    ["Veículos – km/L", r.km.consumo, "Consumo médio"],
-    ["Veículos – R$/km", r.km.porUnidade, "Custo por km rodado"],
-    ["Máquinas – L/h", r.hora.consumo, "Consumo médio"],
-    ["Máquinas – R$/h", r.hora.porUnidade, "Custo por hora"],
-    ["Acima da média", r.acima, "Mais de 1,5x a média da categoria"],
-    ["Sem uso c/ custo", r.semUso, "Com custo e sem km ou horas"],
-    ["Máquinas", r.maquinas, null],
-    ["Rateio (R$)", r.rateio, r.rateioNoTotal ? "Sem máquina; incluído no total" : "Sem máquina; fora do filtro"],
-    ["Semirreboque (R$/km)", taxaReboque, taxaReboque == null ? "Não foi possível ler o rateio dos semirreboques" : "Rateado pelo km dos cavalos; não soma ao custo total"],
-  ];
+export const abasPainel = (periodos: PeriodoPainel[], nomesColunas: string[]): { nome: string; linhas: Linha[] }[] =>
+  periodos.map((p) => ({ nome: p.nome, linhas: linhasVeiculos(p, nomesColunas) }));
 
+function linhasVeiculos({ veiculos, taxaReboque }: PeriodoPainel, nomesColunas: string[]): Linha[] {
   const cabecalho: Linha = [
     "M",
     "Patrimônio",
@@ -113,7 +91,7 @@ export function abasPainel(entrada: {
   const totais = (["KM", "HORA", null] as const).flatMap((unidade): Linha[] => {
     const t = totalizarVeiculos(ordenados.filter((l) => l.unidade === unidade));
     if (t.n === 0) return [];
-    const comReboque = unidade === "KM" && taxaReboque != null;
+    const comReboque = unidade === "KM";
     return [
       [
         unidade === "KM" ? "TOTAL — KM" : unidade === "HORA" ? "TOTAL — HORAS" : "TOTAL — SEM KM/HORAS",
@@ -139,8 +117,5 @@ export function abasPainel(entrada: {
     ];
   });
 
-  return [
-    { nome: "Resumo", linhas: resumo },
-    { nome: "Custos por veículo", linhas: [cabecalho, ...linhas, ...totais] },
-  ];
+  return [cabecalho, ...linhas, ...totais];
 }

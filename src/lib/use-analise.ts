@@ -89,9 +89,12 @@ export function useAnalise(opcoes: { acumularMeses?: boolean } = {}) {
       resultado,
       /** Máquinas depois de todos os filtros. */
       linhas,
-      /** Máquinas de cada mês selecionado, calculadas sob demanda e com os mesmos filtros. */
+      /** Máquinas de cada mês selecionado, calculadas sob demanda: `linhas` com todos os filtros, `todas` só com o de coligada. */
       linhasPorMes: () =>
-        meses.map((m, i) => ({ competencia: selecionadas[i]!, linhas: calcularMeses([m]).linhas })),
+        meses.map((m, i) => {
+          const mes = calcularMeses([m]);
+          return { competencia: selecionadas[i]!, linhas: mes.linhas, todas: mes.base };
+        }),
       /** Máquinas só com o filtro de coligada. */
       todas: base,
       agregados,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calcular, detalharVeiculos, resumoPainel, type Movimento } from "@/lib/calc";
+import { calcular, detalharVeiculos, type Movimento } from "@/lib/calc";
 import { abasPainel } from "@/lib/exportar-painel";
 import { periodoParaArquivo } from "@/lib/format";
 
@@ -30,19 +30,21 @@ describe("Excel do Painel de Custo", () => {
     colunas,
     categorias: new Map([["1", "Cavalos"]]),
   });
-  const abas = abasPainel({
-    filtros: [["Coligada", "Todas"]],
-    resumo: resumoPainel(r.maquinas, r.rateio, 1, null),
-    nomesColunas: ["Combustível"],
-    veiculos: detalharVeiculos({ linhas: r.maquinas, colunas, rateio: { taxa: 0.5, cavalos: [{ codigo: "1", custo_reboque: 50 }] } }),
-    taxaReboque: 0.5,
-  });
-  const [cab, ...linhas] = abas[1]!.linhas;
+  const veiculos = detalharVeiculos({ linhas: r.maquinas, colunas, rateio: { taxa: 0.5, cavalos: [{ codigo: "1", custo_reboque: 50 }] } });
+  const abas = abasPainel(
+    [
+      { nome: "Consolidado", veiculos, taxaReboque: 0.5 },
+      { nome: "10-2026", veiculos: veiculos.slice(0, 1), taxaReboque: 0.5 },
+      { nome: "11-2026", veiculos: [], taxaReboque: 0 },
+    ],
+    ["Combustível"],
+  );
+  const [cab, ...linhas] = abas[0]!.linhas;
   const valor = (linha: number, coluna: string) => linhas[linha]![cab!.indexOf(coluna)];
 
-  it("traz os filtros e os valores dos cartões no resumo", () => {
-    expect(abas[0]!.linhas).toContainEqual(["Coligada", "Todas"]);
-    expect(abas[0]!.linhas).toContainEqual(["Custo total", 237, 100]);
+  it("cria uma aba por período, só com os custos por veículo", () => {
+    expect(abas.map((a) => a.nome)).toEqual(["Consolidado", "10-2026", "11-2026"]);
+    expect(abas.map((a) => a.linhas.length)).toEqual([7, 3, 1]);
   });
 
   it("mantém cada valor sob o cabeçalho certo, como número", () => {
