@@ -88,7 +88,7 @@ function Detalhe() {
   return (
     <>
       {voltar}
-      <Cabecalho titulo={`${maquina.codigoOriginal} · ${maquina.maquina}`} descricao={`${maquina.tipo} · competência ${a.rotuloCompetencia} · visão ${a.visao?.nome ?? "—"}`} />
+      <Cabecalho titulo={`${maquina.codigoOriginal} · ${maquina.maquina}`} descricao={`${maquina.categoria} · competência ${a.rotuloCompetencia} · visão ${a.visao?.nome ?? "—"}`} />
       <BarraFiltros analise={a} campos={["col"]} />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -805,6 +805,10 @@ describe("porTipo com classificação do cadastro", () => {
     expect(porTipo(r.maquinas, padrao.length).map((g) => g.tipo).sort()).toEqual(["Automóvel", "Caminhonete"]);
     const porCategoria = porTipo(r.maquinas, padrao.length, (l) => l.categoria);
     expect(porCategoria.map((g) => [g.tipo, g.total])).toEqual([["Fiat Strada", 100], ["Automóveis", 50], ["Caminhonetes", 10]]);
+    // O destaque de média compara dentro da mesma classificação.
+    const medias = mediasPorTipo(r.maquinas, (l) => l.categoria);
+    expect(medias.get("KM|Fiat Strada")).toBe(1);
+    expect(r.maquinas.some((l) => acimaDaMedia(l, medias, (x) => x.categoria))).toBe(false);
     // Sem km/horas e com km na mesma categoria: um grupo só quando a unidade não separa.
     const r2 = calcular({
       agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("9", "COMBUSTIVEIS E LUBRIFICANTES", 5)],

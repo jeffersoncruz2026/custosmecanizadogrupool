@@ -337,17 +337,18 @@ export function porUnidade(linhas: MaquinaLinha[], nColunas: number) {
 
 export const LIMITE_DESTAQUE = 1.5;
 
-/** Média de R$/unidade de cada Tipo, usada para destacar máquinas muito acima dela. */
-export function mediasPorTipo(linhas: MaquinaLinha[]): Map<string, number> {
+/** Média de R$/unidade de cada Tipo (ou da classificação de `grupo`), usada para destacar máquinas muito acima dela. */
+export function mediasPorTipo(linhas: MaquinaLinha[], grupo: (l: MaquinaLinha) => string = (l) => l.tipo): Map<string, number> {
   const medias = new Map<string, number>();
-  for (const g of porTipo(linhas, 0)) {
+  for (const g of porTipo(linhas, 0, grupo)) {
     if (g.porUnidade != null) medias.set(`${g.unidade ?? ""}|${g.tipo}`, g.porUnidade);
   }
   return medias;
 }
 
-export function acimaDaMedia(l: MaquinaLinha, medias: Map<string, number>): boolean {
-  const media = medias.get(`${l.unidade ?? ""}|${l.tipo}`);
+/** `grupo` precisa ser o mesmo usado em `mediasPorTipo`. */
+export function acimaDaMedia(l: MaquinaLinha, medias: Map<string, number>, grupo: (l: MaquinaLinha) => string = (x) => x.tipo): boolean {
+  const media = medias.get(`${l.unidade ?? ""}|${grupo(l)}`);
   return l.porUnidade != null && media != null && media > 0 && l.porUnidade > LIMITE_DESTAQUE * media;
 }
 

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MANUTENCAO, acimaDaMedia, mediasPorTipo, porTipo, totalizar, type MaquinaLinha, type Totais } from "@/lib/calc";
+import { MANUTENCAO, PENDENTE_CLASSIFICACAO, acimaDaMedia, mediasPorTipo, porTipo, totalizar, type MaquinaLinha, type Totais } from "@/lib/calc";
 import { fmtBRL, fmtCompetencia, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
 import { baixarExcel } from "@/lib/planilha";
 import { useAnalise } from "@/lib/use-analise";
@@ -35,6 +35,9 @@ export const Route = createFileRoute("/_painel/maquinas/")({
 
 const POR_PAGINA = 25;
 
+/** "Tipo" aqui é a categoria do cadastro, igual ao Painel de Custo, não o tipo da planilha de km/horas. */
+const tipoDe = (l: MaquinaLinha) => l.categoria;
+
 const fmtConsumo = (l: Pick<MaquinaLinha, "consumo" | "unidade">) =>
   l.consumo == null ? "—" : `${fmtNum(l.consumo, 2)} ${l.unidade === "KM" ? "km/L" : "L/h"}`;
 
@@ -49,7 +52,7 @@ function valorOrdem(l: MaquinaLinha, chave: string): string | number | null {
     case "maquina":
       return l.maquina;
     case "tipo":
-      return l.tipo;
+      return tipoDe(l);
     case "unidade":
       return l.unidade ?? "";
     case "quantidade":
@@ -83,7 +86,7 @@ function Maquinas() {
   const ordem = busca.ord ?? "total";
   const desc = (busca.dir ?? "desc") === "desc";
   const termo = (busca.q ?? "").trim().toLowerCase();
-  const medias = mediasPorTipo(a.linhas);
+  const medias = mediasPorTipo(a.linhas, tipoDe);
 
   const buscar = (l: MaquinaLinha) =>
     !termo || l.maquina.toLowerCase().includes(termo) || l.codigo.includes(termo) || l.codigoOriginal.toLowerCase().includes(termo) ||
@@ -117,7 +120,7 @@ function Maquinas() {
       replace: true,
     });
 
-  const grupos = porTipo(filtradas, n);
+  const grupos = porTipo(filtradas, n, tipoDe);
   const blocos = (["HORA", "KM", null] as const)
     .map((u) => ({
       unidade: u,
@@ -135,7 +138,7 @@ function Maquinas() {
     const linha = (l: MaquinaLinha) => [
       l.codigoOriginal,
       l.maquina,
-      l.tipo,
+      tipoDe(l),
       l.unidade ?? "",
       l.quantidade,
       ...l.colunas,
@@ -214,7 +217,8 @@ function Maquinas() {
           </Button>
         }
       />
-      <BarraFiltros analise={a} variosMeses />
+      {/* O tipo da planilha só aparece se já veio filtrado num link antigo, para poder ser limpo. */}
+      <BarraFiltros analise={a} variosMeses campos={a.filtroTipo ? ["col", "tipo", "cat", "un"] : ["col", "cat", "un"]} />
 
       <div className="relative mb-3 max-w-sm">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -259,7 +263,7 @@ function Maquinas() {
               </TableRow>
             )}
             {visiveis.map((l) => {
-              const alto = acimaDaMedia(l, medias);
+              const alto = acimaDaMedia(l, medias, tipoDe);
               return (
                 <TableRow
                   key={l.codigo}
@@ -271,7 +275,7 @@ function Maquinas() {
                     <span className="block truncate">{l.maquina}</span>
                     {l.responsavel && <span className="block truncate text-[11px] text-muted-foreground">Resp.: {l.responsavel}</span>}
                   </TableCell>
-                  <TableCell className="whitespace-nowrap">{l.tipo}</TableCell>
+                  <TableCell className={cn("whitespace-nowrap", tipoDe(l) === PENDENTE_CLASSIFICACAO && "font-medium text-destructive")}>{tipoDe(l)}</TableCell>
                   <TableCell>{l.unidade ?? "—"}</TableCell>
                   <TableCell className="num">{fmtQtd(l.quantidade)}</TableCell>
                   {l.colunas.map((v, i) => (
