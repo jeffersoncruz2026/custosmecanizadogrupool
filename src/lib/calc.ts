@@ -366,7 +366,7 @@ export type ResumoPainel = {
   hora: { porUnidade: number | null; consumo: number | null };
   /** Máquinas com custo e sem km ou horas. */
   semUso: number;
-  /** Máquinas acima de 1,5x a média do seu Tipo. */
+  /** Máquinas acima de 1,5x a média da sua categoria. */
   acima: number;
 };
 
@@ -390,7 +390,8 @@ export function resumoPainel(
   const linhas = filtrarCategoriaLocal(todas, categoria, local);
   const t = totalizar(linhas, nColunas);
   const colunas = filtrado ? t.colunas : t.colunas.map((v, i) => v + (rateio.colunas[i] ?? 0));
-  const medias = mediasPorTipo(todas);
+  const categoriaDaLinha = (l: MaquinaLinha) => l.categoria;
+  const medias = mediasPorTipo(todas, categoriaDaLinha);
   const lado = (unidade: Unidade) => {
     const grupo = linhas.filter((l) => l.unidade === unidade);
     const g = totalizar(grupo, 0);
@@ -412,7 +413,7 @@ export function resumoPainel(
     km: lado("KM"),
     hora: lado("HORA"),
     semUso: linhas.filter((l) => l.temCusto && l.porUnidade == null).length,
-    acima: linhas.filter((l) => acimaDaMedia(l, medias)).length,
+    acima: linhas.filter((l) => acimaDaMedia(l, medias, categoriaDaLinha)).length,
   };
 }
 

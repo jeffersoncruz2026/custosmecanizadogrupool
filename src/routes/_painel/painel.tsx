@@ -192,7 +192,7 @@ function PainelCusto() {
         <Secundario rotulo="Veículos – R$/km" valor={fmtBRL(r.km.porUnidade)} detalhe="Custo por km rodado" />
         <Secundario rotulo="Máquinas – L/h" valor={fmtNum(r.hora.consumo, 2)} detalhe="Consumo médio" />
         <Secundario rotulo="Máquinas – R$/h" valor={fmtBRL(r.hora.porUnidade)} detalhe="Custo por hora" />
-        <Secundario rotulo="Acima da média" valor={fmtNum(r.acima)} detalhe="Mais de 1,5x a média do tipo" alerta={r.acima > 0} />
+        <Secundario rotulo="Acima da média" valor={fmtNum(r.acima)} detalhe="Mais de 1,5x a média da categoria" alerta={r.acima > 0} />
         <Secundario rotulo="Sem uso c/ custo" valor={fmtNum(r.semUso)} detalhe="Com custo e sem km ou horas" alerta={r.semUso > 0} />
         <Secundario rotulo="Máquinas" valor={fmtNum(r.maquinas)} detalhe={filtroRotulo || "Todas as categorias e locais"} />
         <Secundario

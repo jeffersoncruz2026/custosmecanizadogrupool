@@ -794,6 +794,21 @@ describe("motorista/responsável", () => {
 });
 
 describe("porTipo com classificação do cadastro", () => {
+  it("o indicador Acima da média do painel compara pela categoria", () => {
+    const base = {
+      agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("2", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("3", "COMBUSTIVEIS E LUBRIFICANTES", 1000)],
+      movimentos: [mov("1", "Automóvel", "KM", 100), mov("2", "Automóvel", "KM", 100), mov("3", "Automóvel", "KM", 100)],
+      vinculos: [],
+      colunas: padrao,
+    };
+    const acima = (categorias: Map<string, string>) => {
+      const r = calcular({ ...base, categorias });
+      return resumoPainel(r.maquinas, r.rateio, padrao.length, null).acima;
+    };
+    expect(acima(new Map([["1", "A"], ["2", "A"], ["3", "A"]]))).toBe(1);
+    expect(acima(new Map([["1", "A"], ["2", "A"], ["3", "B"]]))).toBe(0);
+  });
+
   it("agrupa pela categoria quando pedido, mantendo a unidade", () => {
     const r = calcular({
       agregados: [ag("1", "COMBUSTIVEIS E LUBRIFICANTES", 100), ag("2", "COMBUSTIVEIS E LUBRIFICANTES", 50), ag("3", "COMBUSTIVEIS E LUBRIFICANTES", 10)],
