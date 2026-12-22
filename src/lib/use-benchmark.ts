@@ -19,7 +19,7 @@ let automaticaFeita = false;
 
 export function useBenchmark(veiculos: VeiculoParaBenchmark[], vinculos: Vinculo[], opcoes: { automatica?: boolean } = {}) {
   const queryClient = useQueryClient();
-  const { data: base = BASE_BENCHMARK_VAZIA, isSuccess } = useQuery(benchmarkQ);
+  const { data: base = BASE_BENCHMARK_VAZIA, isSuccess, isPending } = useQuery(benchmarkQ);
   const [atualizando, setAtualizando] = useState(false);
   const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -71,5 +71,5 @@ export function useBenchmark(veiculos: VeiculoParaBenchmark[], vinculos: Vinculo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [podeAutomatica]);
 
-  return { base, atualizar, gravar, atualizando, progresso, erro };
+  return { base, carregando: isPending, atualizar, gravar, atualizando, progresso, erro };
 }

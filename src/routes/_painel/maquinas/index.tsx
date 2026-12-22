@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MANUTENCAO, PENDENTE_CLASSIFICACAO, acimaDaMedia, mediasPorTipo, porTipo, totalizar, type MaquinaLinha, type Totais } from "@/lib/calc";
-import { fmtBRL, fmtCompetencia, fmtNum, fmtQtd, rotuloUnidade } from "@/lib/format";
+import { fmtBRL, fmtCompetencia, fmtNum, fmtQtd, periodoParaArquivo, rotuloUnidade } from "@/lib/format";
 import { baixarExcel } from "@/lib/planilha";
 import { useAnalise } from "@/lib/use-analise";
 import { cn } from "@/lib/utils";
@@ -159,16 +159,8 @@ function Maquinas() {
       t.total,
       comQtd ? t.porUnidade : null,
     ];
-    // Competências em ordem cronológica, para o nome do arquivo e a aba mês a mês.
+    // Competências em ordem cronológica, para a aba mês a mês.
     const cronologico = [...a.competenciasSelecionadas].sort((x, y) => x.ano - y.ano || x.mes - y.mes);
-    const nomeMes = (c: { ano: number; mes: number }) => fmtCompetencia(c).replace("/", "-");
-    const primeiro = cronologico[0];
-    const ultimo = cronologico[cronologico.length - 1];
-    const periodo = !primeiro || !ultimo
-      ? "sem-competencia"
-      : cronologico.length === 1
-        ? nomeMes(primeiro)
-        : `${nomeMes(primeiro)}_a_${nomeMes(ultimo)}_${cronologico.length}-meses`;
     const ordemMes = new Map(cronologico.map((c, i) => [c.id, i]));
     const porMes = variosMeses
       ? a
@@ -176,7 +168,7 @@ function Maquinas() {
           .sort((x, y) => (ordemMes.get(x.competencia.id) ?? 0) - (ordemMes.get(y.competencia.id) ?? 0))
           .flatMap((m) => m.linhas.filter(buscar).sort(comparar).map((l) => [fmtCompetencia(m.competencia), ...linha(l)]))
       : [];
-    baixarExcel(`maquinas-${periodo}.xlsx`, [
+    baixarExcel(`maquinas-${periodoParaArquivo(cronologico)}.xlsx`, [
       {
         nome: variosMeses ? "Máquinas (acumulado)" : "Máquinas",
         linhas: [...(variosMeses ? [[`Competências: ${cronologico.map(fmtCompetencia).join(", ")}`], []] : []), cab, ...ordenadas.map(linha)],

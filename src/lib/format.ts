@@ -35,6 +35,16 @@ export const MESES = [
 export const fmtCompetencia = (c: { ano: number; mes: number }) =>
   `${String(c.mes).padStart(2, "0")}/${c.ano}`;
 
+/** Período para nome de arquivo: "03-2026" ou "12-2025_a_02-2026_3-meses". */
+export function periodoParaArquivo(competencias: { ano: number; mes: number }[]): string {
+  const cronologico = [...competencias].sort((x, y) => x.ano - y.ano || x.mes - y.mes);
+  const nomeMes = (c: { ano: number; mes: number }) => fmtCompetencia(c).replace("/", "-");
+  const primeiro = cronologico[0];
+  const ultimo = cronologico[cronologico.length - 1];
+  if (!primeiro || !ultimo) return "sem-competencia";
+  return cronologico.length === 1 ? nomeMes(primeiro) : `${nomeMes(primeiro)}_a_${nomeMes(ultimo)}_${cronologico.length}-meses`;
+}
+
 export const fmtData = (iso: string | null) => {
   if (!iso) return "—";
   const [a, m, d] = iso.split("-");

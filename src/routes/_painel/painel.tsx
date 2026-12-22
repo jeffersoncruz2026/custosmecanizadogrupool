@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { Settings2 } from "lucide-react";
+import { Download, Settings2 } from "lucide-react";
 
 import { Cabecalho, SemDados, corSerie } from "@/components/analise";
 import { CustosVeiculos } from "@/components/custos-veiculos";
@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { FiltroCompetencias, FiltroPainel, TODOS } from "@/components/filtros-painel";
 import { MANUTENCAO, detalharVeiculos, filtrarCategoriaLocal, resumoPainel } from "@/lib/calc";
 import { rateioReboqueQ } from "@/lib/data";
+import { abasPainel } from "@/lib/exportar-painel";
 import { useFiltros } from "@/lib/filtros";
-import { fmtBRL, fmtCompetencia, fmtNum } from "@/lib/format";
+import { fmtBRL, fmtCompetencia, fmtNum, periodoParaArquivo } from "@/lib/format";
+import { baixarExcel } from "@/lib/planilha";
 import { useAnalise } from "@/lib/use-analise";
 import { useBenchmark } from "@/lib/use-benchmark";
 import { cn } from "@/lib/utils";
@@ -32,7 +34,7 @@ function PainelCusto() {
   const a = useAnalise({ acumularMeses: true });
   const { alterar } = useFiltros();
   // O rateio dos semirreboques vem pronto do banco e não segura a tela.
-  const { data: rateioReboque } = useQuery({
+  const { data: rateioReboque, isPending: rateioPendente, isPlaceholderData: rateioAnterior } = useQuery({
     ...rateioReboqueQ(
       a.competenciasSelecionadas.map((c) => c.id),
       a.filtroColigada,
@@ -66,6 +68,27 @@ function PainelCusto() {
   });
   const percentual = (valor: number) => (r.total === 0 ? "—" : `${fmtNum((valor / r.total) * 100, 1)}%`);
   const manter = (anterior: Record<string, unknown>) => anterior;
+
+  // Rateio e benchmark chegam depois da tela: sem eles (ou com o rateio do filtro anterior) o arquivo sairia incompleto.
+  const exportacaoPronta = !rateioPendente && !rateioAnterior && !benchmark.carregando;
+  function exportar() {
+    baixarExcel(
+      `painel-de-custo-${periodoParaArquivo(a.competenciasSelecionadas)}.xlsx`,
+      abasPainel({
+        filtros: [
+          ["Competência", a.rotuloCompetencia],
+          ["Visão", a.visao?.nome ?? "—"],
+          ["Coligada", a.filtroColigada ?? "Todas"],
+          ["Categoria", categoria ?? "Todas"],
+          ["Local", local ?? "Todos"],
+        ],
+        resumo: r,
+        nomesColunas: a.nomesColunas,
+        veiculos,
+        taxaReboque: rateioReboque?.taxa ?? null,
+      }),
+    );
+  }
 
   const cartoes = [
     {
@@ -112,12 +135,18 @@ function PainelCusto() {
           <h1 className="mt-1 text-2xl font-semibold text-foreground sm:text-3xl">Painel de Custo</h1>
           <p className="mt-1 text-xs text-muted-foreground">Visão: {a.visao?.nome ?? "—"}</p>
         </div>
-        <Button asChild size="sm" variant="outline">
-          <Link to="/visoes" search={manter as never} aria-label="Configurar visão">
-            <Settings2 className="size-4" />
-            <span className="hidden sm:inline">Configurar visão</span>
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={exportar} disabled={!exportacaoPronta} aria-label="Exportar Excel">
+            <Download className="size-4" />
+            <span className="hidden sm:inline">Exportar Excel</span>
+          </Button>
+          <Button asChild size="sm" variant="outline">
+            <Link to="/visoes" search={manter as never} aria-label="Configurar visão">
+              <Settings2 className="size-4" />
+              <span className="hidden sm:inline">Configurar visão</span>
+            </Link>
+          </Button>
+        </div>
       </div>
 
       <div className="rounded-xl border border-border bg-card p-3 shadow-card sm:p-4">
